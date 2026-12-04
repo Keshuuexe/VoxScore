@@ -10,7 +10,7 @@ The VoxScore screens, one view per wireframe screen.
     /studio/                        studio-record     Screen 6  record a new melody
     /studio/<pk>/record/            score-record      Screen 6  record another part on a score
     /studio/<pk>/                   score-editor      Screen 7  sheet music + edits
-    /learn/<slug>/                  learn             Screen 8  (tutor POST is in ai_views.py)
+    /learn/<slug>/                  learn             Screen 8  (the Tutor page is in ai_views.py)
     /profile/                       profile           Screen 9
 
 The browser posts JSON to a few endpoints (saving a session, transcribing a take, saving note
@@ -29,8 +29,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import lessons, music
-from .forms import SettingsForm, TutorForm
+from . import lessons, music, songs
+from .forms import SettingsForm
 from .models import Part, PracticeSession, Profile, Score, WarmupExercise
 
 MAX_FRAMES = 30 * 60 * 10   # ten minutes of pitch frames at ~30 per second
@@ -283,8 +283,14 @@ def studio_transcribe(request):
     beats_per_bar = score.beats_per_bar if score else _int(data.get("beats_per_bar"), 4, 1, 12)
     beat_unit = score.beat_unit if score else (4 if data.get("beat_unit") not in (8, "8") else 8)
     count_in = _int(data.get("count_in_beats"), 0, 0, 12)
+    try:
+        breath_beats = float(data.get("breath_beats", 1))
+    except (TypeError, ValueError):
+        breath_beats = 1.0
+    breath_beats = breath_beats if breath_beats in (0.0, 0.5, 1.0) else 1.0
 
-    notes = music.frames_to_notes(frames, bpm, beats_per_bar, beat_unit, count_in)
+    notes = music.frames_to_notes(frames, bpm, beats_per_bar, beat_unit, count_in,
+                                  breath_beats=breath_beats)
     if not notes:
         return _bad("No singing was detected. Check the microphone and try again.", status=422)
 
@@ -319,7 +325,14 @@ def score_editor(request, pk):
     score = get_object_or_404(Score, pk=pk, user=request.user)
     parts = list(score.parts.all())
     profile = get_profile(request.user)
+    sung = next((p for p in parts if not p.pending and p.source != Part.Source.REFERENCE), None)
+    # For a built-in (public-domain) song: how the cover lines up with the original melody.
+    cover = None
+    if score.song.get("source") == "catalog" and sung and songs.get(score.song.get("ref")):
+        cover = songs.compare(sung.notes, songs.get(score.song["ref"])["notes"])
     return render(request, "voxscore/score_editor.html", {
+        "cover": cover,
+        "has_reference": any(p.source == Part.Source.REFERENCE for p in parts),
         "active": "studio",
         "score": score,
         "parts": parts,
@@ -333,6 +346,9 @@ def score_editor(request, pk):
             "beatsPerBar": score.beats_per_bar,
             "beatUnit": score.beat_unit,
             "key": score.key_name,
+            "song": score.song,
+            "sungNotes": len(sung.notes) if sung else 0,
+            "minNotes": songs.MIN_NOTES,
             "parts": [{"id": p.pk, "name": p.name, "notes": p.notes, "abc": p.abc(),
                        "pending": p.pending, "source": p.source} for p in parts],
         },
@@ -444,14 +460,13 @@ def score_export(request, pk, fmt):
 
 @login_required
 def learn(request, slug=None):
-    """Screen 8: lessons, plus the tutor form (answered by ai_views.tutor_ask)."""
+    """Screen 8: lessons, with a link to ask the Tutor about this topic."""
     lesson = lessons.get(slug or "")
-    scores = Score.objects.filter(user=request.user)[:20]
     return render(request, "voxscore/learn.html", {
         "active": "learn",
         "lessons": lessons.LESSONS,
         "lesson": lesson,
-        "form": TutorForm(initial={"topic": lesson["slug"]}, scores=scores),
+        "starters": lessons.STARTERS.get(lesson["slug"], []),
         "example_names": [music.midi_to_name(m) for m in lesson["example"]],
     })
 

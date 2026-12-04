@@ -24,6 +24,7 @@ MAX_INPUT_CHARS = 600
 MAX_ANSWER_CHARS = 1500
 MAX_TIP_CHARS = 200
 MAX_TIPS = 3
+MAX_TUTOR_WORDS = 70   # the prompt asks for 60; a little slack before trimming
 
 _TAG_RE = re.compile(r"<[^>]{0,500}>")
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -118,6 +119,46 @@ def validate_answer(text):
     """A tutor answer: plain text, non-empty, capped. None if unusable."""
     answer = _short(text, MAX_ANSWER_CHARS)
     return answer or None
+
+
+_BOLD_RE = re.compile(r"\*\*|__")
+
+
+def validate_tutor(obj):
+    """
+    A short tutor answer {"answer", "try", "example": [midi, ...]} or None.
+
+    The answer is capped at about 60 words (MAX_TUTOR_WORDS); example notes must be in a
+    singable range and at most 8 of them, otherwise the example is dropped (not the answer).
+    """
+    if not isinstance(obj, dict):
+        return None
+    answer = _BOLD_RE.sub("", _short(obj.get("answer"), MAX_ANSWER_CHARS))
+    if not answer:
+        return None
+    words = answer.split()
+    if len(words) > MAX_TUTOR_WORDS:
+        answer = " ".join(words[:MAX_TUTOR_WORDS]).rstrip(",;:") + "..."
+    tip = _BOLD_RE.sub("", _short(obj.get("try"), MAX_TIP_CHARS))
+    example = obj.get("example")
+    if not (isinstance(example, list) and 0 < len(example) <= 8
+            and all(isinstance(m, int) and not isinstance(m, bool) and 36 <= m <= 96 for m in example)):
+        example = []
+    return {"answer": answer, "try": tip, "example": example}
+
+
+def validate_song_list(obj, key):
+    """[{"title", "artist"}] (at most 3, both non-empty strings) from obj[key], or []."""
+    if not isinstance(obj, dict) or not isinstance(obj.get(key), list):
+        return []
+    out = []
+    for item in obj[key][:3]:
+        if not isinstance(item, dict):
+            continue
+        title, artist = _short(item.get("title"), 120), _short(item.get("artist"), 120)
+        if title and artist:
+            out.append({"title": title, "artist": artist})
+    return out
 
 
 def validate_coach(obj):

@@ -1,0 +1,49 @@
+{
+  "clean_6": {
+    "takes": 156,
+    "top1": 84.6,
+    "top3": 88.5,
+    "likely_precision": 95.7,
+    "likely_rate": 88.5
+  },
+  "clean_10": {
+    "takes": 156,
+    "top1": 100.0,
+    "top3": 100.0,
+    "likely_precision": 100.0,
+    "likely_rate": 100.0
+  },
+  "typical_6": {
+    "takes": 156,
+    "top1": 76.3,
+    "top3": 84.6,
+    "likely_precision": 86.4,
+    "likely_rate": 75.6
+  },
+  "typical_10": {
+    "takes": 156,
+    "top1": 91.0,
+    "top3": 92.3,
+    "likely_precision": 98.3,
+    "likely_rate": 75.6
+  },
+  "messy_6": {
+    "takes": 156,
+    "top1": 47.4,
+    "top3": 57.1,
+    "likely_precision": 74.6,
+    "likely_rate": 40.4
+  },
+  "messy_10": {
+    "takes": 156,
+    "top1": 55.8,
+    "top3": 59.0,
+    "likely_precision": 91.1,
+    "likely_rate": 28.8
+  },
+  "false_alarm_pct": 0.0,
+  "latency_ms_median": 1.52,
+  "catalog_size": 26,
+  "trials": 6,
+  "seed": 11
+}

@@ -33,6 +33,11 @@ urlpatterns = [
     path("studio/<int:pk>/delete/", views.score_delete, name="score-delete"),
     path("studio/<int:pk>/export.<str:fmt>", views.score_export, name="score-export"),
     path("studio/<int:pk>/harmony/", ai_views.harmony_suggest, name="harmony-suggest"),
+    path("studio/<int:pk>/identify/", ai_views.song_identify, name="song-identify"),
+    path("studio/<int:pk>/song/", ai_views.song_choose, name="song-choose"),
+    path("studio/<int:pk>/song/clear/", ai_views.song_clear, name="song-clear"),
+    path("studio/<int:pk>/song/reference/", ai_views.song_reference, name="song-reference"),
+    path("studio/songs/search/", ai_views.song_search_view, name="song-search"),
     path("studio/parts/<int:pk>/save/", views.part_save, name="part-save"),
     path("studio/parts/<int:pk>/delete/", views.part_delete, name="part-delete"),
     path("studio/parts/<int:pk>/accept/", views.part_accept, name="part-accept"),
@@ -41,7 +46,11 @@ urlpatterns = [
     # Screen 8: Learn
     path("learn/", views.learn, name="learn-home"),
     path("learn/<slug:slug>/", views.learn, name="learn"),
-    path("learn/<slug:slug>/ask/", ai_views.tutor_ask, name="tutor-ask"),
+
+    # Tutor (AI feature 1): its own page with the user's question history
+    path("tutor/", ai_views.tutor_page, name="tutor"),
+    path("tutor/ask/", ai_views.tutor_ask, name="tutor-ask"),
+    path("tutor/clear/", ai_views.tutor_clear, name="tutor-clear"),
 
     # Screen 9: Profile
     path("profile/", views.profile, name="profile"),

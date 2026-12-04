@@ -68,62 +68,117 @@ def _voiced(frames):
 
 # ---------------------------------------------------------------------------- transcription
 
-def _segments(frames, max_gap=0.12, split_semitones=0.8, min_len=0.08):
-    """
-    Group consecutive voiced frames into held notes: (start_s, end_s, midi_floats).
+def _frames(frames):
+    """Clean (t, f, a) tuples sorted by time; f = 0 for silence or noise, a = loudness or None."""
+    out = []
+    for fr in frames or []:
+        try:
+            t, f = float(fr["t"]), float(fr["f"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if t < 0:
+            continue
+        try:
+            a = float(fr["a"]) if fr.get("a") is not None else None
+        except (TypeError, ValueError):
+            a = None
+        out.append((t, f if MIN_VOICE_HZ <= f <= MAX_VOICE_HZ else 0.0, a))
+    return sorted(out)
 
-    A new note starts after a silence longer than max_gap, or when the pitch moves more than
-    split_semitones away from the current note for two frames in a row (one stray frame is
-    usually a detection glitch, not a new note).
+
+def _segments(frames, max_gap=0.12, split_semitones=0.8, min_len=0.08, dip_ratio=0.55,
+              noisy_len=0.15, noisy_spread=0.7):
     """
-    voiced = _voiced(frames)
-    segments, current = [], []
-    i = 0
-    while i < len(voiced):
-        t, f = voiced[i]
+    Group frames into held notes: (start_s, end_s, midi_floats).
+
+    A new note starts when:
+      * there is a silence longer than max_gap, or
+      * the pitch moves more than split_semitones from the current note for two frames in a row
+        (one stray frame is usually a detection glitch, not a new note), or
+      * the singer RE-SINGS the same pitch: the loudness `a` suddenly drops below dip_ratio of
+        the note's recent level, then comes back. Without this, two Gs sung in a row
+        ("Twinkle, Twinkle") merge into one long G. Frames from older clients have no `a`,
+        and then this rule simply does not apply.
+    Segments shorter than min_len are dropped, and so are short ones whose pitch wanders by
+    more than noisy_spread semitones: those are noise (a breath, a consonant), not a sung note.
+    """
+    clean = _frames(frames)
+    voiced_idx = [k for k, (_, f, _) in enumerate(clean) if f]
+    next_voiced = {}
+    for a_i, b_i in zip(voiced_idx, voiced_idx[1:]):
+        next_voiced[a_i] = b_i
+
+    segments, current, levels = [], [], []
+    dipped = False
+    for k, (t, f, a) in enumerate(clean):
+        # A sudden drop in loudness inside a note marks a possible re-articulation.
+        if current and a is not None and len(levels) >= 3:
+            ref = statistics.median(levels[-8:])
+            if a < dip_ratio * ref:
+                dipped = True
+                continue
+        if not f:
+            continue
         m = freq_to_midi(f)
         if not current:
-            current = [(t, m)]
-            i += 1
+            current, levels, dipped = [(t, m)], ([a] if a is not None else []), False
             continue
         gap = t - current[-1][0]
         center = statistics.median(x[1] for x in current)
         jumped = abs(m - center) > split_semitones
-        if jumped and i + 1 < len(voiced):
-            # Only split if the NEXT frame agrees with the jump.
-            m_next = freq_to_midi(voiced[i + 1][1])
+        if jumped and k in next_voiced:
+            # Only split if the NEXT voiced frame agrees with the jump.
+            m_next = freq_to_midi(clean[next_voiced[k]][1])
             jumped = abs(m_next - center) > split_semitones and abs(m_next - m) <= split_semitones
-        if gap > max_gap or jumped:
+        if gap > max_gap or jumped or dipped:
             segments.append(current)
-            current = [(t, m)]
+            current, levels = [(t, m)], ([a] if a is not None else [])
         elif abs(m - center) > split_semitones:
             pass  # a single stray frame: ignore it
         else:
             current.append((t, m))
-        i += 1
+            if a is not None:
+                levels.append(a)
+        dipped = False
     if current:
         segments.append(current)
+
     frame_step = 0.033
-    return [
-        (seg[0][0], seg[-1][0] + frame_step, [x[1] for x in seg])
-        for seg in segments
-        if seg[-1][0] + frame_step - seg[0][0] >= min_len
-    ]
+    out = []
+    for seg in segments:
+        length = seg[-1][0] + frame_step - seg[0][0]
+        if length < min_len:
+            continue
+        midis = [x[1] for x in seg]
+        if length < noisy_len and len(midis) > 1 and statistics.pstdev(midis) > noisy_spread:
+            continue
+        out.append((seg[0][0], seg[-1][0] + frame_step, midis))
+    return out
 
 
-def frames_to_notes(frames, bpm, beats_per_bar=4, beat_unit=4, count_in_beats=0, grid=None):
+def frames_to_notes(frames, bpm, beats_per_bar=4, beat_unit=4, count_in_beats=0, grid=None,
+                    legato=True, breath_beats=1.0):
     """
     Transcribe pitch frames into notes on the beat grid.
 
     `t` in the frames counts from the moment recording started, including any count-in bar,
     so count_in_beats is subtracted to put beat 0 on the first downbeat the user sang on.
     The grid is a sixteenth note by default (0.25 of a quarter-note beat).
+
+    Breaths: singers breathe by cutting a held note short, which used to be written as a shorter
+    note plus a rest. A silent gap of up to `breath_beats` after a note is treated as a breath,
+    and the note is held through it. The Studio lets the user choose 1 beat (default), half a
+    beat, or 0 = write every gap longer than a sixteenth as a rest.
+
+    legato=False turns off gap filling entirely; it exists only so
+    `manage.py evaluate_transcription` can measure the rule's effect (before vs after).
     """
     if bpm <= 0:
         raise ValueError("Tempo must be positive.")
     sec_per_beat = 60.0 / bpm
     if grid is None:
         grid = 0.25 * beat_unit / 4  # one sixteenth, expressed in beats
+    fill = max(grid, float(breath_beats)) if legato else 0.0
     notes = []
     for start_s, end_s, midis in _segments(frames):
         midi = int(round(statistics.median(midis)))
@@ -139,14 +194,13 @@ def frames_to_notes(frames, bpm, beats_per_bar=4, beat_unit=4, count_in_beats=0,
         notes.append({"midi": midi, "start": round(q_start, 4), "dur": round(dur, 4),
                       "raw_start": round(start, 4)})
     # Snapping can make neighbours overlap: shorten the earlier note, drop it if nothing is left.
-    # The opposite case is a breath or consonant between notes: a gap of one grid step or less
-    # is articulation, not a written rest, so the earlier note is held up to the next one.
+    # A short gap (a breath or a consonant) is held over by the earlier note, as above.
     cleaned = []
     for n in sorted(notes, key=lambda n: n["start"]):
         if cleaned:
             prev = cleaned[-1]
             gap = n["start"] - (prev["start"] + prev["dur"])
-            if gap < 0 or 0 < gap <= grid + 1e-9:
+            if gap < 0 or (0 < gap <= fill + 1e-9):
                 prev["dur"] = round(n["start"] - prev["start"], 4)
                 if prev["dur"] <= 0:
                     cleaned.pop()

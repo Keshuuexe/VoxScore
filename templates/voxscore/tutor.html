@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% comment %}
+  Tutor (AI feature 1). One question box, the latest answer as a short card (answer, one thing
+  to try, notes to play), and the earlier questions as a compact history on the right.
+  The form posts to tutor-ask, which saves a TutorMessage and redirects back here.
+{% endcomment %}
+{% block title %}Tutor{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-end justify-content-between gap-2 mb-3">
+  <div>
+    <h1 class="vx-page-title mb-1">Tutor <span class="vx-pill vx-pill--ai align-middle">AI</span></h1>
+    <p class="vx-sub mb-0">Short, direct answers to music theory questions, about any topic or one of your recordings.</p>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <form class="vx-card vx-ask" method="post" action="{% url 'tutor-ask' %}" id="ask-form">
+      {% csrf_token %}
+      <label class="visually-hidden" for="{{ form.question.id_for_label }}">{{ form.question.label }}</label>
+      <div class="d-flex gap-2">
+        {{ form.question }}
+        <button class="btn btn-vx px-4" type="submit" id="ask-btn">Ask</button>
+      </div>
+      {% for err in form.question.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+      {% if error %}<div class="alert alert-warning py-2 small mt-2 mb-0" role="alert">{{ error }}</div>{% endif %}
+      <div class="vx-ask-context mt-2">
+        <label for="{{ form.topic.id_for_label }}">{{ form.topic.label }}</label>{{ form.topic }}
+        <label for="{{ form.score.id_for_label }}">{{ form.score.label }}</label>{{ form.score }}
+      </div>
+      <div class="vx-chips mt-2" aria-label="Starter questions">
+        {% for q in starters %}<button type="button" class="vx-chip" data-q="{{ q }}">{{ q }}</button>{% endfor %}
+      </div>
+    </form>
+
+    {% if latest %}
+      <article class="vx-card vx-answer mt-3" id="latest" aria-live="polite">
+        {% include "voxscore/_tutor_answer.html" with m=latest %}
+      </article>
+    {% else %}
+      <div class="vx-card mt-3 text-center vx-sub py-4">Ask anything: intervals, chords, rhythm, sargam, or what you sang in a recording.</div>
+    {% endif %}
+  </div>
+
+  <aside class="col-lg-4">
+    <div class="vx-card">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="vx-label">Earlier questions</span>
+        {% if latest %}
+          <form method="post" action="{% url 'tutor-clear' %}">{% csrf_token %}
+            <button class="btn btn-link btn-sm p-0 vx-sub" type="submit">Clear</button>
+          </form>
+        {% endif %}
+      </div>
+      {% for m in earlier %}
+        <details class="vx-history">
+          <summary>{{ m.question }}</summary>
+          <div class="pt-2">{% include "voxscore/_tutor_answer.html" with m=m compact=True %}</div>
+        </details>
+      {% empty %}
+        <p class="small vx-sub mb-0">Your past questions will be listed here.</p>
+      {% endfor %}
+    </div>
+  </aside>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+  (function () {
+    const form = document.getElementById("ask-form"), input = document.getElementById("id_question");
+    document.querySelectorAll(".vx-chip").forEach((chip) => chip.onclick = () => {
+      input.value = chip.dataset.q;
+      form.requestSubmit();
+    });
+    form.addEventListener("submit", () => {
+      const btn = document.getElementById("ask-btn");
+      btn.disabled = true; btn.textContent = "Thinking…";
+    });
+    document.querySelectorAll("[data-play]").forEach((btn) => btn.onclick = () => {
+      const notes = JSON.parse(btn.dataset.play).map((m, i) => ({ midi: m, start: i, dur: 1 }));
+      Vox.playNotes(notes, 100);
+    });
+    if (!location.hash) input.focus();
+  })();
+</script>
+{% endblock %}

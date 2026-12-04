@@ -133,3 +133,8 @@ AI_LOCAL_CPU_DTYPE = env('AI_LOCAL_CPU_DTYPE', default='bfloat16')
 
 # Guardrail: model runs per signed-in account per minute, across every AI feature.
 AI_REQUESTS_PER_MINUTE = env.int('AI_REQUESTS_PER_MINUTE', default=10)
+
+# Song search (Studio "What song is this?"): Apple's public iTunes Search API, no key needed.
+SONG_SEARCH_ENABLED = env.bool('SONG_SEARCH_ENABLED', default=True)
+SONG_SEARCH_COUNTRY = env('SONG_SEARCH_COUNTRY', default='US')
+SONG_SEARCH_TIMEOUT_SECONDS = env.int('SONG_SEARCH_TIMEOUT_SECONDS', default=6)

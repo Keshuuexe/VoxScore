@@ -9,19 +9,25 @@ network or a bad model answer never becomes an error page.
 |---|---|
 | `groq_client.py` | One `chat()` call to Groq's OpenAI-compatible API with `requests`; one exception type (`GroqUnavailable`) |
 | `local_llm.py` | Optional local model (`AI_LOCAL_ENABLED=True` + `requirements-ai.txt`); imports torch only on first use |
-| `guardrails.py` | `clean_text`, `find_injection`, `parse_json_object`, `validate_answer/coach/harmony` |
+| `guardrails.py` | `clean_text`, `find_injection`, `parse_json_object`, `validate_answer/tutor/coach/harmony` |
 | `prompts.py` | All prompts in one file |
 | `tutor.py`, `coach.py`, `harmony.py` | The three features |
 | `telemetry.py` | One `AIEvent` row per request (feature, source, model, latency), even on failure |
 
-## Feature 1: Theory tutor (Learn screen)
+## Feature 1: Theory tutor (its own Tutor page, `/tutor/`)
 
-- **Input:** the user's question, the current lesson, and optionally one of their own scores.
+- **Page:** one question box with a topic and recording picker and starter questions, the
+  latest answer as a short card, and the user's earlier questions (`TutorMessage`) on the side.
+  Each Learn lesson links to the Tutor with its topic already chosen.
+- **Input:** the user's question, an optional topic, and optionally one of their own scores.
   For a score, only a short text summary is sent (`"G4 (1 beat), A4 (0.5 beat), ..."`, the key
   and the tempo), never audio.
 - **Order:** clean → screen for prompt injection (refused before any model sees it) → Groq →
   local model if enabled → the lesson's built-in tip.
 - The question is wrapped in `<question>` tags and the system prompt says to treat it as data.
+- **Output:** JSON `{"answer": "...", "try": "...", "example": [60, 64, 67]}`. `validate_tutor()`
+  caps the answer at about 60 words, removes markdown markers, and drops example notes outside
+  a singable range (the answer is kept). A plain-text reply is still accepted as the answer.
 
 ## Feature 2: Practice coach (after a tuner or warmup session)
 
@@ -41,6 +47,43 @@ AI-written harmony is a sensitive topic for musicians, so this feature is opt-in
   same start and length, inside the chosen voice's range, and no more than 18 semitones from the
   melody note. Anything else is discarded.
 - **Fallback:** `music.harmony_line()`, a diatonic third below the melody in the score's key.
+
+## Feature 4: "What song is this?" (recognising and searching songs to cover)
+
+After a take, the score editor asks **"Were you singing …?"** and the singer answers Yes or No;
+they can also search by title, artist or a description. A confirmed song marks the score as a
+cover of it.
+
+- **Melody matching first** (`voxscore/songs.py`, no AI, no network): the sung notes are
+  compared with a built-in catalog of 26 public-domain melodies as intervals and duration
+  ratios, by local alignment, so any part of the tune, in any key and tempo, with a wrong note
+  or two, still matches. Repeated notes are merged on both sides because they are easily merged
+  or split when singing. For these songs VoxScore can also place the **original melody under
+  the singer's part, in their key**, and show how many notes matched.
+- **AI guesses second** (`voxscore/ai/song_search.py`): only when no catalog song is a likely
+  match, Groq gets the sung note names and intervals (never audio) and names up to 3 songs.
+  **Each guess is looked up in Apple's catalog (iTunes Search API) and dropped if it doesn't
+  exist**, so the AI can't invent a song. Results are labelled "AI guess".
+- **Search:** short queries go straight to Apple's catalog; descriptions ("the song from
+  Frozen about letting go") go through Groq first to become real titles, then the same check.
+- **Choosing a song is verified on the server:** the browser sends only `{source, ref}`; the
+  server looks the song up again (catalog slug, or Apple track id), so a page can't save made-up
+  titles or links. Only `https` links on Apple's domains are ever shown.
+- **Honest limits:** the AI's recognition of a melody from notes alone is unreliable for
+  anything but very well-known tunes, which is why the answer is always a question the singer
+  confirms. True "Shazam for humming" services exist (e.g. ACRCloud) but are paid and need the
+  audio itself, which VoxScore never uploads.
+- **Evaluation:** `python manage.py evaluate_identify` sings every catalog song through the
+  whole pipeline (simulated singer, pitch frames, transcription, matching):
+
+  | Singer | 6 notes: top-1 / top-3 | 10 notes: top-1 / top-3 | "Likely" is right |
+  |---|---|---|---|
+  | clean | 84.6% / 88.5% | 100% / 100% | 96-100% |
+  | typical | 76.3% / 84.6% | 91.0% / 92.3% | 86-98% |
+  | messy (some notes misremembered) | 47.4% / 57.1% | 55.8% / 59.0% | 75-91% |
+
+  150 random melodies outside the catalog: 0% were called a "Likely" match. Median time 1.5 ms.
+  `--ai` also tests the live AI's guesses (needs the Groq key and internet).
 
 ## Guardrails summary
 

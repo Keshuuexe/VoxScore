@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import AIEvent, Part, PracticeSession, Profile, Score, WarmupExercise
+from .models import AIEvent, Part, PracticeSession, Profile, Score, TutorMessage, WarmupExercise
 
 
 @admin.register(Profile)
@@ -40,3 +40,9 @@ class ScoreAdmin(admin.ModelAdmin):
 class AIEventAdmin(admin.ModelAdmin):
     list_display = ("feature", "source", "model_name", "latency_ms", "user", "created")
     list_filter = ("feature", "source")
+
+
+@admin.register(TutorMessage)
+class TutorMessageAdmin(admin.ModelAdmin):
+    list_display = ("user", "question", "topic", "source", "created")
+    list_filter = ("source", "topic")

@@ -41,6 +41,59 @@
   </div>
 </div>
 
+{% comment %}
+  "What song is this?" (AI feature 4, static/js/song.js). After a take, VoxScore tries to
+  recognise the song from the sung melody and asks "Were you singing ...?"; the singer can also
+  search. Once confirmed, the score is marked as a cover of that song.
+{% endcomment %}
+<section class="vx-card vx-songcard mb-3" id="songcard" aria-live="polite">
+  {% if score.song %}
+    <div class="d-flex flex-wrap align-items-center gap-3">
+      {% if score.song.artwork %}<img class="vx-song-art" src="{{ score.song.artwork }}" alt="" width="84" height="84">
+      {% else %}<div class="vx-song-art vx-song-art--glyph" aria-hidden="true">&#x1D11E;</div>{% endif %}
+      <div class="flex-grow-1">
+        <div class="vx-label">Cover of</div>
+        <div class="vx-song-title">{{ score.song.title }}</div>
+        <div class="vx-sub">{{ score.song.artist }}{% if score.song.album %} · {{ score.song.album }}{% endif %}{% if score.song.year %} · {{ score.song.year }}{% endif %}</div>
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        {% if score.song.preview %}
+          <audio controls preload="none" src="{{ score.song.preview }}" class="vx-song-audio" aria-label="30-second preview of the original"></audio>
+        {% endif %}
+        {% if score.song.url %}<a class="btn btn-outline-vx btn-sm" href="{{ score.song.url }}" target="_blank" rel="noopener">Open in Apple Music</a>{% endif %}
+        <form method="post" action="{% url 'song-clear' score.pk %}">{% csrf_token %}<button class="btn btn-link btn-sm" type="submit">Not this song</button></form>
+      </div>
+    </div>
+    {% if cover %}
+      <div class="vx-cover-compare mt-3">
+        <div><span class="vx-stat">{{ cover.exact }}/{{ cover.matched }}</span>
+          <div class="small vx-sub">notes match the original melody (compared in your own key)</div></div>
+        {% if has_reference %}
+          <span class="small vx-sub">The original melody is shown under your part. Press ▶ Play to hear both.</span>
+        {% else %}
+          <form method="post" action="{% url 'song-reference' score.pk %}">{% csrf_token %}
+            <button class="btn btn-vx btn-sm" type="submit">Show the original melody under mine</button></form>
+        {% endif %}
+      </div>
+    {% elif score.song.source == "itunes" %}
+      <p class="small vx-sub mt-2 mb-0">Listen to the 30-second preview, then record another take or a harmony part. Song info and preview from Apple Music.</p>
+    {% endif %}
+  {% else %}
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+      <span class="vx-song-title vx-song-title--q">What song is this?</span>
+      <span class="vx-pill vx-pill--ai">AI</span>
+      <button class="btn btn-outline-vx btn-sm ms-auto" type="button" id="song-identify">Recognise from my singing</button>
+    </div>
+    <div id="song-ask" class="vx-song-ask" hidden></div>
+    <form class="d-flex gap-2 mt-2" id="song-search" role="search">
+      <label class="visually-hidden" for="song-q">Search for a song</label>
+      <input class="form-control" id="song-q" placeholder="Or search: a title, an artist, or describe the song" maxlength="200" autocomplete="off">
+      <button class="btn btn-vx" type="submit">Search</button>
+    </form>
+    <div id="song-results" class="vx-song-results mt-2"></div>
+  {% endif %}
+</section>
+
 <div class="row g-3">
   <aside class="col-lg-2">
     <div class="vx-label mb-2">Parts</div>
@@ -120,4 +173,9 @@
   window.VOX_URLS = { save: "{% url 'part-save' 0 %}", del: "{% url 'part-delete' 0 %}" };
 </script>
 <script src="{% static 'js/editor.js' %}"></script>
+<script>
+  window.VOX_SONG_URLS = { identify: "{% url 'song-identify' score.pk %}", search: "{% url 'song-search' %}",
+                           choose: "{% url 'song-choose' score.pk %}" };
+</script>
+<script src="{% static 'js/song.js' %}"></script>
 {% endblock %}

@@ -4,8 +4,10 @@
   Child templates fill: title, content, and optionally extra_css / extra_js.
 
   - {% static %} for every asset and {% url %} for every link, never hard-coded paths.
-  - The navigation is the wireframes' top bar: Dashboard | Practice | Studio | Learn | Profile,
-    shown only when signed in. Hiding links is NOT the protection; @login_required is.
+  - The navigation is the wireframes' top bar: Dashboard | Practice | Studio | Learn | Tutor |
+    Profile, shown only when signed in. Hiding links is NOT the protection; @login_required is.
+  - Moving between sections plays a curtain transition with an instrument sound
+    (static/js/transitions.js); the curtain and its section list live at the top of <body>.
   - Log out is a POST form because Django 5's LogoutView refuses GET.
 {% endcomment %}
 <!DOCTYPE html>
@@ -21,15 +23,49 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&family=Noto+Music&family=Playfair+Display:ital,wght@0,700;0,800;1,500;1,700&display=swap">
   <link rel="stylesheet" href="{% static 'css/voxscore.css' %}">
   <link rel="icon" href="{% static 'img/voxscore-logo.svg' %}" type="image/svg+xml">
+  {# Arriving from a section transition: show the curtain from the very first paint. #}
+  <script>try{if(sessionStorage.getItem("vx-curtain")){document.documentElement.classList.add("vx-arriving");sessionStorage.removeItem("vx-curtain");}}catch(e){}</script>
   {% block extra_css %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
+{% include "voxscore/_instruments.html" %}
+<div class="vx-curtain" id="vx-curtain" aria-hidden="true">
+  <div class="vx-curtain-inner">
+    <div class="vx-curtain-staff"><i></i><i></i><i></i><i></i><i></i>
+      <svg class="vx-curtain-clef" viewBox="0 0 64 120"><path transform="translate(-1 90) scale(.064 -.064)" fill="url(#vx-g-chrome)" d="M314 801Q300 854 291.0 906.0Q282 958 282 1012Q282 1059 288.5 1100.5Q295 1142 307 1177Q320 1217 341.0 1252.5Q362 1288 385.5 1311.0Q409 1334 427 1334Q451 1334 493 1249Q514 1206 524.0 1156.0Q534 1106 534 1049Q534 978 515.0 907.5Q496 837 459.5 775.0Q423 713 372 666L407 498Q422 500 432.0 501.0Q442 502 447 502Q508 502 556.0 467.5Q604 433 632.5 377.0Q661 321 661 254Q661 177 621.5 115.5Q582 54 503 25Q508 8 532 -117Q538 -147 541.0 -164.5Q544 -182 545.0 -195.0Q546 -208 546 -225Q546 -275 521.5 -314.5Q497 -354 455.5 -376.0Q414 -398 363 -398Q311 -398 271.0 -378.5Q231 -359 208.0 -324.5Q185 -290 185 -245Q185 -197 211.5 -165.0Q238 -133 287 -133Q329 -133 355.5 -163.5Q382 -194 382 -236Q382 -272 357.0 -299.0Q332 -326 292 -326H282Q308 -365 364 -365Q433 -365 472.0 -320.0Q511 -275 511 -205Q511 -188 507.0 -159.5Q503 -131 493.0 -91.0Q483 -51 477.5 -25.0Q472 1 470 12Q436 2 390 2Q304 2 222 52Q142 102 96.0 184.0Q50 266 50 361Q50 451 91.0 530.0Q132 609 192.5 675.0Q253 741 314 801ZM341 826Q364 838 390.0 870.5Q416 903 440.0 945.0Q464 987 479.0 1029.5Q494 1072 494 1106Q494 1142 483.0 1163.0Q472 1184 445 1184Q421 1184 398.5 1162.0Q376 1140 358.5 1103.5Q341 1067 331.0 1022.0Q321 977 321 930Q321 898 327.5 872.0Q334 846 341 826ZM495 55Q593 97 593 227Q593 270 571.0 305.5Q549 341 512.0 362.0Q475 383 429 383ZM398 379Q371 373 347.0 353.5Q323 334 308.5 306.5Q294 279 294 248Q294 223 307.0 196.5Q320 170 339 154Q352 142 365 136Q380 129 380 123Q380 120 370 117Q332 126 301.5 151.0Q271 176 253.5 211.5Q236 247 236 287Q236 330 253.5 370.0Q271 410 302.5 442.0Q334 474 374 490L345 641Q229 547 174.5 456.5Q120 366 120 277Q120 212 154.0 156.0Q188 100 247.0 65.5Q306 31 380 31Q400 31 420.5 35.0Q441 39 464 45Z"/></svg>
+      <span class="vx-curtain-icon"><svg viewBox="0 0 150 120"><use id="vx-curtain-use" href="#vx-i-piano"/></svg></span>
+    </div>
+    <div class="vx-curtain-name" id="vx-curtain-name">VoxScore</div>
+    <div class="vx-curtain-inst" id="vx-curtain-inst">Grand piano</div>
+  </div>
+</div>
+<script>
+  /* Each section's curtain: title, instrument icon and the sound transitions.js plays. */
+  window.VX_SECTIONS = {
+    home:      { name: "VoxScore",  icon: "piano",  inst: "Grand piano",     sound: "piano" },
+    dashboard: { name: "Dashboard", icon: "piano",  inst: "Grand piano",     sound: "piano" },
+    practice:  { name: "Practice",  icon: "guitar", inst: "Electric guitar", sound: "guitar" },
+    studio:    { name: "Studio",    icon: "drums",  inst: "Drum kit",        sound: "drums" },
+    learn:     { name: "Learn",     icon: "harp",   inst: "Concert harp",    sound: "harp" },
+    tutor:     { name: "Tutor",     icon: "glock",  inst: "Glockenspiel",    sound: "glock" },
+    profile:   { name: "Profile",   icon: "bass",   inst: "Bass guitar",     sound: "bass" }
+  };
+  window.vxFillCurtain = function (key) {
+    var s = window.VX_SECTIONS[key]; if (!s) return;
+    document.getElementById("vx-curtain-use").setAttribute("href", "#vx-i-" + s.icon);
+    document.getElementById("vx-curtain-name").textContent = s.name;
+    document.getElementById("vx-curtain-inst").textContent = s.inst;
+  };
+  if (document.documentElement.classList.contains("vx-arriving")) {
+    var seg = location.pathname === "/" ? "home" : location.pathname.split("/")[1];
+    window.vxFillCurtain(seg);
+  }
+</script>
 
 <header class="vx-nav">
   <div class="container-xl d-flex align-items-center flex-wrap gap-2">
     <a class="vx-brand" href="{% if user.is_authenticated %}{% url 'dashboard' %}{% else %}{% url 'home' %}{% endif %}">
-      <img src="{% static 'img/voxscore-logo.svg' %}" alt="" width="34" height="34">
-      <span class="vx-wordmark">Vox<em>Score</em></span>
+      {% include "voxscore/_wordmark.html" %}
     </a>
     {% if user.is_authenticated %}
       <nav class="vx-links" aria-label="Main">
@@ -37,15 +73,18 @@
         <a href="{% url 'tuner' %}" {% if active == 'practice' %}aria-current="page"{% endif %}>Practice</a>
         <a href="{% url 'studio-record' %}" {% if active == 'studio' %}aria-current="page"{% endif %}>Studio</a>
         <a href="{% url 'learn-home' %}" {% if active == 'learn' %}aria-current="page"{% endif %}>Learn</a>
+        <a href="{% url 'tutor' %}" {% if active == 'tutor' %}aria-current="page"{% endif %}>Tutor</a>
         <a href="{% url 'profile' %}" {% if active == 'profile' %}aria-current="page"{% endif %}>Profile</a>
       </nav>
-      <form class="ms-auto" method="post" action="{% url 'logout' %}">
+      <form class="ms-auto d-flex align-items-center gap-2" method="post" action="{% url 'logout' %}">
         {% csrf_token %}
+        <button class="vx-sound" type="button" id="vx-sound" aria-pressed="true" aria-label="Transition sounds" data-no-notes></button>
         <span class="vx-user me-2">{{ user.get_username }}</span>
         <button class="btn btn-sm btn-outline-light" type="submit">Log out</button>
       </form>
     {% else %}
-      <div class="ms-auto d-flex gap-2">
+      <div class="ms-auto d-flex align-items-center gap-2">
+        <button class="vx-sound" type="button" id="vx-sound" aria-pressed="true" aria-label="Transition sounds" data-no-notes></button>
         <a class="btn btn-sm btn-outline-light" href="{% url 'login' %}">Log in</a>
         <a class="btn btn-sm vx-btn-accent" href="{% url 'signup' %}">Sign up</a>
       </div>
@@ -69,9 +108,10 @@
 </footer>
 
 {# Every page that talks to the server reads the CSRF token from here (static/js/audio.js). #}
-<script>window.VOX_CSRF = "{{ csrf_token }}";</script>
+<script>window.VOX_CSRF = "{{ csrf_token }}"; window.VOX_STATIC = "{% get_static_prefix %}";</script>
 <script src="{% static 'js/audio.js' %}"></script>
 <script src="{% static 'js/notes-fx.js' %}"></script>
+<script src="{% static 'js/transitions.js' %}"></script>
 {% block extra_js %}{% endblock %}
 </body>
 </html>

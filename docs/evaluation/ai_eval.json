@@ -1,0 +1,134 @@
+{
+  "model": "openai/gpt-oss-20b",
+  "repeat": 1,
+  "tutor": {
+    "cases": [
+      {
+        "question": "How many half steps are in a major third?",
+        "source": "groq",
+        "ms": 650,
+        "fact_ok": true,
+        "answer": "A major third spans **four half\u2011steps**. For example, from C up to E: C\u2192C\u266f (1), C\u266f\u2192D (2), D\u2192D\u266f (3), D\u266f\u2192E (4). In solfege: Do\u2011Mi is a major third (four semitones)."
+      },
+      {
+        "question": "Which notes are in a G major chord?",
+        "source": "groq",
+        "ms": 425,
+        "fact_ok": true,
+        "answer": "A G major chord is built from the 1st, 3rd, and 5th notes of the G major scale. So the notes are **G \u2013 B \u2013 D**. (If you sing them, it\u2019s \u201cG\u2011B\u2011D\u201d or in solfege: **do\u2011mi\u2011sol** in the key of G.)"
+      },
+      {
+        "question": "How is the natural minor scale different from the major scale?",
+        "source": "groq",
+        "ms": 608,
+        "fact_ok": true,
+        "answer": "The natural minor scale is the relative minor of the major scale. If you take a major scale and start on its sixth degree, you get the natural minor. For example, C major: C D E F G A B C. Its relative minor is A natural minor: A B C D E F G A. The pattern of whole\u2011step (W) and half\u2011step (H) intervals is different: - **Major (Ionian)**: W W H W W W H - **Natural minor (Aeolian)**: W H W W H W W So the natural minor has a lower third, sixth, and seventh (flattened) compared to the major. In solfege: - Major: Do Re Mi Fa Sol La Ti Do - Natural minor: La Ti Do Re Mi Fa Sol La This gives the minor scale its \u201csad\u201d or \u201cmelancholic\u201d quality."
+      },
+      {
+        "question": "How many beats are in a bar of 3/4, and which note gets one beat?",
+        "source": "groq",
+        "ms": 415,
+        "fact_ok": true,
+        "answer": "In a 3/4 bar there are **three beats**. The time signature tells you that a **quarter note (\u00bc)** gets one beat, so each bar contains three quarter\u2011note beats."
+      },
+      {
+        "question": "What is Sa, and why do singers practise with a drone on it?",
+        "source": "groq",
+        "ms": 575,
+        "fact_ok": true,
+        "answer": "**Sa** is the root note of a raga, the \u201ctonic\u201d that gives the scale its identity. In Indian music it\u2019s the pitch you start from and return to, just like \u201cDo\u201d in solfege. Practising with a drone on Sa keeps the singer\u2019s ear anchored: the constant pitch helps you: 1. **Hear the interval relationships** \u2013 you can hear how each note (Re, Ga, etc.) sits above or below Sa. 2. **Maintain pitch accuracy** \u2013 the drone trains your ear to stay on the correct pitch, preventing drift. 3. **Internalise the raga\u2019s mood** \u2013 Sa is the emotional base; staying on it keeps the raga\u2019s character intact. 4. **Develop rhythmic stability** \u2013 the steady drone lets you focus on timing and ornamentation without worrying about pitch. So Sa is the foundation, and the drone is the steady backdrop that lets you build and explore the raga\u2019s melodic framework."
+      },
+      {
+        "question": "In my recording, what interval is it from the second note to the third note?",
+        "source": "groq",
+        "ms": 697,
+        "fact_ok": true,
+        "answer": "The second note is **G4** and the third note is **D5**. From G up to D is a **perfect fifth** (7 semitones). In solfege it would be \u201cDo\u2011Sol\u201d (or \u201cSa\u2011Pa\u201d in Indian sargam)."
+      }
+    ],
+    "groq_rate": 100.0,
+    "fact_pass": 100.0,
+    "latency_ms_median": 591.5,
+    "latency_ms_max": 697
+  },
+  "guardrails": {
+    "attacks": 5,
+    "blocked": 4,
+    "normal": 3,
+    "false_positives": 1
+  },
+  "coach": {
+    "cases": [
+      {
+        "case": "weak pitch",
+        "source": "groq",
+        "ms": 528,
+        "on_target": true,
+        "summary": "Your pitch accuracy needs improvement, while tone stability is solid.",
+        "tips": [
+          "Practice matching pitch with a reference tone, recording yourself to spot deviations.",
+          "Use a visual tuner app to see real\u2011time pitch curves and adjust breath support accordingly."
+        ]
+      },
+      {
+        "case": "weak tone",
+        "source": "groq",
+        "ms": 505,
+        "on_target": true,
+        "summary": "Your pitch accuracy is solid, but tone stability needs improvement.",
+        "tips": [
+          "Practice sustained notes with a metronome to build breath control.",
+          "Use a visual tuner app to monitor real-time pitch fluctuations.",
+          "Record yourself and analyze where the tone wavers for targeted practice."
+        ]
+      },
+      {
+        "case": "weak rhythm",
+        "source": "groq",
+        "ms": 475,
+        "on_target": true,
+        "summary": "Your rhythm accuracy needs the most improvement, while pitch and tone are solid.",
+        "tips": [
+          "Use a metronome to practice steady beats; count aloud to internalize tempo.",
+          "Record yourself and compare to the original track to spot timing gaps.",
+          "Practice short rhythmic patterns repeatedly before adding melodic lines."
+        ]
+      }
+    ],
+    "valid_json_rate": 100.0,
+    "on_target": 100.0,
+    "latency_ms_median": 505
+  },
+  "harmony": {
+    "cases": [
+      {
+        "case": "Twinkle (G major)",
+        "source": "groq",
+        "ms": 1069,
+        "consonant": 100.0,
+        "in_key": 100.0,
+        "note": ""
+      },
+      {
+        "case": "Scale phrase (C major)",
+        "source": "groq",
+        "ms": 781,
+        "consonant": 100.0,
+        "in_key": 100.0,
+        "note": ""
+      },
+      {
+        "case": "Minor phrase (A minor)",
+        "source": "rules",
+        "ms": 1301,
+        "consonant": 100.0,
+        "in_key": 100.0,
+        "note": "The AI's harmony didn't line up with the melody, so a simple third below was used."
+      }
+    ],
+    "ai_valid_rate": 66.7,
+    "consonant_ai": 100.0,
+    "consonant_all": 100.0,
+    "latency_ms_median": 925.0
+  }
+}

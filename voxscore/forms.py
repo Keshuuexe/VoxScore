@@ -30,23 +30,25 @@ class SignUpForm(UserCreationForm):
 
 class TutorForm(forms.Form):
     question = forms.CharField(
-        label="Ask the tutor",
+        label="Your question",
         max_length=guardrails.MAX_INPUT_CHARS,
         strip=True,
         widget=forms.TextInput(attrs={
-            "class": "form-control",
-            "placeholder": "Ask about your recording…",
+            "class": "form-control form-control-lg",
+            "placeholder": "e.g. What interval did I sing at the start?",
+            "autocomplete": "off",
         }),
     )
-    score = forms.TypedChoiceField(label="Use one of my recordings", required=False,
+    topic = forms.ChoiceField(label="Topic", required=False,
+                              choices=[("", "Any topic")] + [(l["slug"], l["title"]) for l in lessons.LESSONS],
+                              widget=forms.Select(attrs={"class": "form-select form-select-sm"}))
+    score = forms.TypedChoiceField(label="About my recording", required=False,
                                    coerce=int, empty_value=None,
-                                   widget=forms.Select(attrs={"class": "form-select"}))
-    topic = forms.ChoiceField(choices=[(l["slug"], l["title"]) for l in lessons.LESSONS],
-                              widget=forms.HiddenInput)
+                                   widget=forms.Select(attrs={"class": "form-select form-select-sm"}))
 
     def __init__(self, *args, scores=(), **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["score"].choices = [("", "No recording")] + [(s.pk, s.title) for s in scores]
+        self.fields["score"].choices = [("", "None")] + [(s.pk, s.title) for s in scores]
 
 
 class SettingsForm(forms.Form):

@@ -11,6 +11,9 @@
   const canvas = $("trace"), g = canvas.getContext("2d");
   let detector = null, metro = null, frames = [], startedAt = 0, stopBacking = null;
 
+  // Backing parts must start exactly on the click, so load their piano keys now, not on Record.
+  if (existing) Vox.piano.load(existing.parts.flat().map((n) => n.midi));
+
   if (abcParts.length && window.ABCJS) {
     const box = $("existing");
     abcParts.forEach((abc, i) => {
@@ -56,7 +59,8 @@
     const s = settings(), countIn = $("count-in").checked ? s.beatsPerBar : 0;
     frames = [];
     try {
-      detector = new Vox.PitchDetector((fr) => { frames.push({ t: fr.t, f: fr.f }); draw(s.beatsPerBar, s.bpm, countIn); });
+      // a = loudness: lets the server hear a repeated note being re-sung ("G, G" rather than one long G).
+      detector = new Vox.PitchDetector((fr) => { frames.push({ t: fr.t, f: fr.f, a: fr.a }); draw(s.beatsPerBar, s.bpm, countIn); });
       await detector.start();
     } catch (err) {
       $("status").textContent = "Microphone not available: " + err.message;
@@ -100,6 +104,7 @@
     const body = {
       frames, bpm: s.bpm, beats_per_bar: s.beatsPerBar, beat_unit: s.beatUnit,
       count_in_beats: countIn, seconds: Math.round((Date.now() - startedAt) / 1000),
+      breath_beats: parseFloat($("breaths").value),
     };
     if (existing) {
       body.score = existing.id;

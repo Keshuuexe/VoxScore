@@ -34,13 +34,23 @@
           {% for k in key_choices %}<option value="{{ k }}">{{ k }}</option>{% endfor %}
         </select>
       {% endif %}
+      <label class="form-label mt-1" for="breaths">Breaths between notes</label>
+      <select class="form-select mb-1" id="breaths">
+        <option value="1" selected>Hold the note (gaps up to 1 beat)</option>
+        <option value="0.5">Hold the note (gaps up to ½ beat)</option>
+        <option value="0">Write every gap as a rest</option>
+      </select>
+      <div class="small vx-sub mb-3">Breathing usually cuts a note short. VoxScore holds the note through it unless you choose rests.</div>
       <label class="form-check"><input class="form-check-input" type="checkbox" id="count-in" checked> 1-bar count-in</label>
     </form>
   </aside>
 
   <div class="col-lg-9">
     <div class="vx-card text-center">
-      <button class="vx-record-btn" type="button" id="record" aria-pressed="false">● Record</button>
+      <button class="vx-record-btn" type="button" id="record" aria-pressed="false" aria-label="Record">
+        <span class="vx-rec-band"><span class="vx-rec-dot"></span>Rec</span>
+      </button><br>
+      <span class="vx-onair" aria-hidden="true">ON AIR</span>
       <div class="fw-semibold mt-3" id="status" aria-live="polite">Ready</div>
       <canvas class="vx-trace mt-3" id="trace" width="1000" height="170" aria-label="Live pitch trace on the beat grid"></canvas>
       <div class="d-flex justify-content-center gap-2 mt-3">

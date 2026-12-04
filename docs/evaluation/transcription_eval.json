@@ -1,0 +1,162 @@
+{
+  "seed": 7,
+  "takes_per_level": 60,
+  "levels": {
+    "clean": {
+      "before_legato": {
+        "takes": 60,
+        "notes": 610,
+        "note_f1": 92.7,
+        "pitch": 99.8,
+        "rhythm": 84.4,
+        "key": 33.3,
+        "latency_ms_median": 0.62,
+        "latency_ms_max": 1.91
+      },
+      "after_legato": {
+        "takes": 60,
+        "notes": 610,
+        "note_f1": 92.7,
+        "pitch": 99.8,
+        "rhythm": 88.6,
+        "key": 35.0,
+        "latency_ms_median": 0.6,
+        "latency_ms_max": 1.81
+      }
+    },
+    "typical": {
+      "before_legato": {
+        "takes": 60,
+        "notes": 630,
+        "note_f1": 89.8,
+        "pitch": 98.2,
+        "rhythm": 51.7,
+        "key": 31.7,
+        "latency_ms_median": 0.59,
+        "latency_ms_max": 0.95
+      },
+      "after_legato": {
+        "takes": 60,
+        "notes": 630,
+        "note_f1": 89.8,
+        "pitch": 98.2,
+        "rhythm": 85.2,
+        "key": 33.3,
+        "latency_ms_median": 0.57,
+        "latency_ms_max": 0.96
+      }
+    },
+    "messy": {
+      "before_legato": {
+        "takes": 60,
+        "notes": 581,
+        "note_f1": 70.8,
+        "pitch": 90.8,
+        "rhythm": 24.6,
+        "key": 31.7,
+        "latency_ms_median": 0.52,
+        "latency_ms_max": 1.23
+      },
+      "after_legato": {
+        "takes": 60,
+        "notes": 581,
+        "note_f1": 70.8,
+        "pitch": 90.8,
+        "rhythm": 70.2,
+        "key": 30.0,
+        "latency_ms_median": 0.51,
+        "latency_ms_max": 0.97
+      }
+    }
+  },
+  "by_tempo": {
+    "72": {
+      "before_legato": {
+        "takes": 72,
+        "notes": 709,
+        "note_f1": 89.2,
+        "pitch": 96.9,
+        "rhythm": 67.8,
+        "key": 25.0,
+        "latency_ms_median": 0.7,
+        "latency_ms_max": 1.91
+      },
+      "after_legato": {
+        "takes": 72,
+        "notes": 709,
+        "note_f1": 89.2,
+        "pitch": 96.9,
+        "rhythm": 88.0,
+        "key": 27.8,
+        "latency_ms_median": 0.7,
+        "latency_ms_max": 1.81
+      }
+    },
+    "96": {
+      "before_legato": {
+        "takes": 63,
+        "notes": 645,
+        "note_f1": 83.0,
+        "pitch": 96.8,
+        "rhythm": 52.1,
+        "key": 38.1,
+        "latency_ms_median": 0.58,
+        "latency_ms_max": 1.43
+      },
+      "after_legato": {
+        "takes": 63,
+        "notes": 645,
+        "note_f1": 83.0,
+        "pitch": 96.8,
+        "rhythm": 81.0,
+        "key": 36.5,
+        "latency_ms_median": 0.54,
+        "latency_ms_max": 1.4
+      }
+    },
+    "120": {
+      "before_legato": {
+        "takes": 45,
+        "notes": 467,
+        "note_f1": 79.6,
+        "pitch": 95.9,
+        "rhythm": 41.5,
+        "key": 35.6,
+        "latency_ms_median": 0.49,
+        "latency_ms_max": 0.78
+      },
+      "after_legato": {
+        "takes": 45,
+        "notes": 467,
+        "note_f1": 79.6,
+        "pitch": 95.9,
+        "rhythm": 74.4,
+        "key": 35.6,
+        "latency_ms_median": 0.46,
+        "latency_ms_max": 0.8
+      }
+    }
+  },
+  "overall": {
+    "before_legato": {
+      "takes": 180,
+      "notes": 1821,
+      "note_f1": 84.6,
+      "pitch": 96.6,
+      "rhythm": 56.1,
+      "key": 32.2,
+      "latency_ms_median": 0.58,
+      "latency_ms_max": 1.91
+    },
+    "after_legato": {
+      "takes": 180,
+      "notes": 1821,
+      "note_f1": 84.6,
+      "pitch": 96.6,
+      "rhythm": 82.3,
+      "key": 32.8,
+      "latency_ms_median": 0.55,
+      "latency_ms_max": 1.81
+    }
+  }
+}

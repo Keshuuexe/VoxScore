@@ -118,6 +118,22 @@ LESSONS = [
 
 BY_SLUG = {lesson["slug"]: lesson for lesson in LESSONS}
 
+# One-tap starter questions on the Tutor page, per topic.
+STARTERS = {
+    "intervals": ["How do I hear a major vs minor third?", "What is a perfect fifth?",
+                  "Which interval is hardest to sing in tune?"],
+    "scales": ["How is minor different from major?", "What is a mode?",
+               "Where do singers usually go flat in a scale?"],
+    "chords": ["Which notes are in a G major chord?", "What makes a chord sound sad?",
+               "What is a seventh chord?"],
+    "rhythm": ["What does 6/8 feel like?", "What is syncopation?", "How long is a dotted half note?"],
+    "reading": ["How do I find middle C on the staff?", "What do sharps in the key signature mean?",
+                "What is a tie vs a slur?"],
+    "sargam": ["What is Sa?", "How does sargam map to C major?", "What is a raga?"],
+    "arranging": ["How do I write a harmony a third below?", "What does a bass line do?",
+                  "How many parts does a cappella need?"],
+}
+
 
 def get(slug):
     return BY_SLUG.get(slug) or LESSONS[0]

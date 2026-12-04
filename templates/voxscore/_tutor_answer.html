@@ -1,0 +1,18 @@
+{# One tutor answer: m is a TutorMessage. `compact` hides the repeated question (history). #}
+{% if not compact %}
+  <div class="vx-answer-q">{{ m.question }}</div>
+{% endif %}
+<p class="vx-answer-text{% if compact %} small{% endif %}">{{ m.answer }}</p>
+{% if m.try_it %}<p class="vx-answer-try{% if compact %} small{% endif %}"><strong>Try it:</strong> {{ m.try_it }}</p>{% endif %}
+{% if m.example %}
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <button class="btn btn-sm btn-outline-vx" type="button" data-play="{{ m.example }}">▶ Play</button>
+    <span class="vx-mono small">{{ m.example_names|join:" · " }}</span>
+  </div>
+{% endif %}
+<div class="vx-answer-meta">
+  {% if m.topic_title %}<span>{{ m.topic_title }}</span>{% endif %}
+  {% if m.score %}<a href="{{ m.score.get_absolute_url }}">{{ m.score.title }}</a>{% endif %}
+  <span>{% if m.source == "groq" %}AI · {{ m.model_name }}{% elif m.source == "local" %}Local model · {{ m.model_name }}{% else %}Built-in tip (no AI model available){% endif %}</span>
+  <span>{{ m.created|date:"M j, g:i a" }}</span>
+</div>

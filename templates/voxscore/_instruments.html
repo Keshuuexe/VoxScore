@@ -1,0 +1,89 @@
+{% comment %}
+  Instrument icons for the section transitions (static/js/transitions.js), as one inline SVG
+  sprite. Each section of the app has its own instrument and sound:
+    Home/Dashboard  grand piano     Practice  electric guitar   Studio  drum kit
+    Learn           concert harp    Tutor     glockenspiel      Profile bass guitar
+{% endcomment %}
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="vx-g-chrome" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset=".42" stop-color="#E0E0E0"/>
+      <stop offset=".5" stop-color="#8E8E8E"/><stop offset=".6" stop-color="#F0F0F0"/><stop offset="1" stop-color="#B0B0B0"/>
+    </linearGradient>
+    <linearGradient id="vx-g-black" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4A4A4A"/><stop offset=".5" stop-color="#111"/><stop offset="1" stop-color="#000"/>
+    </linearGradient>
+  </defs>
+
+  <symbol id="vx-i-piano" viewBox="0 0 150 120">
+    <rect x="8" y="34" width="134" height="64" rx="6" fill="url(#vx-g-black)" stroke="#DDD" stroke-width="2"/>
+    <g fill="url(#vx-g-chrome)" stroke="#000" stroke-width="1.5">
+      <rect x="14" y="44" width="15.5" height="48" rx="2"/><rect x="29.5" y="44" width="15.5" height="48" rx="2"/>
+      <rect x="45" y="44" width="15.5" height="48" rx="2"/><rect x="60.5" y="44" width="15.5" height="48" rx="2"/>
+      <rect x="76" y="44" width="15.5" height="48" rx="2"/><rect x="91.5" y="44" width="15.5" height="48" rx="2"/>
+      <rect x="107" y="44" width="15.5" height="48" rx="2"/><rect x="122.5" y="44" width="13.5" height="48" rx="2"/>
+    </g>
+    <g fill="#0A0A0A" stroke="#666" stroke-width="1">
+      <rect x="24" y="44" width="10" height="29" rx="1.5"/><rect x="40" y="44" width="10" height="29" rx="1.5"/>
+      <rect x="71" y="44" width="10" height="29" rx="1.5"/><rect x="86.5" y="44" width="10" height="29" rx="1.5"/>
+      <rect x="102" y="44" width="10" height="29" rx="1.5"/><rect x="132" y="44" width="4" height="29" rx="1"/>
+    </g>
+    <path d="M14 34 L30 14 L120 14 L136 34" fill="url(#vx-g-black)" stroke="#DDD" stroke-width="2" stroke-linejoin="round"/>
+  </symbol>
+
+  <symbol id="vx-i-guitar" viewBox="0 0 150 120">
+    <g transform="rotate(38 75 62)">
+      <rect x="70" y="-6" width="10" height="66" fill="url(#vx-g-chrome)" stroke="#000" stroke-width="1.5"/>
+      <path d="M68 -22 L84 -22 L86 -6 L66 -6 Z" fill="url(#vx-g-black)" stroke="#DDD" stroke-width="1.5"/>
+      <g stroke="#000" stroke-width="1"><line x1="70" y1="6" x2="80" y2="6"/><line x1="70" y1="18" x2="80" y2="18"/><line x1="70" y1="30" x2="80" y2="30"/><line x1="70" y1="42" x2="80" y2="42"/></g>
+      <path d="M58 54 C44 46 34 58 42 72 C46 80 38 88 42 98 C50 118 100 118 108 98 C112 88 104 80 108 72 C116 58 106 46 92 54 C86 58 82 64 75 64 C68 64 64 58 58 54 Z"
+            fill="url(#vx-g-black)" stroke="url(#vx-g-chrome)" stroke-width="3.5"/>
+      <path d="M54 66 C50 74 56 82 62 82 L88 82 C96 82 100 74 96 66 C88 70 62 70 54 66Z" fill="url(#vx-g-chrome)" opacity=".9"/>
+      <rect x="64" y="72" width="22" height="5" rx="2" fill="#111"/><rect x="64" y="86" width="22" height="5" rx="2" fill="url(#vx-g-chrome)" stroke="#000"/>
+      <rect x="62" y="98" width="26" height="5" rx="1.5" fill="url(#vx-g-chrome)" stroke="#000"/>
+      <g stroke="#EEE" stroke-width=".7"><line x1="72" y1="-8" x2="72" y2="100"/><line x1="74.7" y1="-8" x2="74.7" y2="100"/><line x1="77.3" y1="-8" x2="77.3" y2="100"/></g>
+      <circle cx="98" cy="96" r="3.5" fill="url(#vx-g-chrome)" stroke="#000"/><circle cx="102" cy="86" r="3.5" fill="url(#vx-g-chrome)" stroke="#000"/>
+    </g>
+  </symbol>
+
+  <symbol id="vx-i-drums" viewBox="0 0 150 120">
+    <rect x="28" y="56" width="94" height="40" fill="url(#vx-g-chrome)" stroke="#000" stroke-width="2"/>
+    <ellipse cx="75" cy="96" rx="47" ry="12" fill="url(#vx-g-chrome)" stroke="#000" stroke-width="2"/>
+    <rect x="28" y="56" width="94" height="40" fill="url(#vx-g-chrome)"/>
+    <g stroke="#000" stroke-width="2" fill="none"><path d="M28 62 L40 92 L52 64 L64 94 L76 64 L88 94 L100 64 L112 92 L122 62"/></g>
+    <line x1="28" y1="56" x2="28" y2="96" stroke="#000" stroke-width="2"/><line x1="122" y1="56" x2="122" y2="96" stroke="#000" stroke-width="2"/>
+    <ellipse cx="75" cy="56" rx="47" ry="13" fill="#F4F4F4" stroke="#000" stroke-width="2"/>
+    <ellipse cx="75" cy="56" rx="40" ry="9" fill="none" stroke="#BBB" stroke-width="1"/>
+    <g stroke-linecap="round"><line x1="34" y1="10" x2="86" y2="50" stroke="#000" stroke-width="7"/><line x1="34" y1="10" x2="86" y2="50" stroke="url(#vx-g-chrome)" stroke-width="5"/>
+      <line x1="118" y1="8" x2="66" y2="50" stroke="#000" stroke-width="7"/><line x1="118" y1="8" x2="66" y2="50" stroke="url(#vx-g-chrome)" stroke-width="5"/></g>
+  </symbol>
+
+  <symbol id="vx-i-harp" viewBox="0 0 150 120">
+    <g stroke="#EEE" stroke-width="1">
+      <line x1="44" y1="20" x2="44" y2="98"/><line x1="54" y1="18" x2="54" y2="90"/><line x1="64" y1="18" x2="64" y2="82"/>
+      <line x1="74" y1="21" x2="74" y2="74"/><line x1="84" y1="26" x2="84" y2="66"/><line x1="94" y1="30" x2="94" y2="58"/>
+      <line x1="104" y1="33" x2="104" y2="50"/>
+    </g>
+    <path d="M30 112 L118 38 L126 44 L40 116 Z" fill="url(#vx-g-chrome)" stroke="#000" stroke-width="2"/>
+    <path d="M30 18 C46 8 60 26 76 18 C92 10 104 30 124 34 L126 44 C104 42 92 24 76 30 C60 36 46 20 36 26 Z" fill="url(#vx-g-black)" stroke="url(#vx-g-chrome)" stroke-width="2.5"/>
+    <rect x="26" y="14" width="10" height="102" rx="4" fill="url(#vx-g-chrome)" stroke="#000" stroke-width="2"/>
+    <circle cx="31" cy="12" r="6" fill="url(#vx-g-chrome)" stroke="#000" stroke-width="2"/>
+  </symbol>
+
+  <symbol id="vx-i-glock" viewBox="0 0 150 120">
+    <path d="M12 54 L138 72 M12 104 L138 92" stroke="url(#vx-g-chrome)" stroke-width="6" stroke-linecap="round"/>
+    <g fill="url(#vx-g-chrome)" stroke="#000" stroke-width="1.5">
+      <rect x="18" y="44" width="12" height="66" rx="3"/><rect x="34" y="47" width="12" height="60" rx="3"/>
+      <rect x="50" y="50" width="12" height="55" rx="3"/><rect x="66" y="53" width="12" height="50" rx="3"/>
+      <rect x="82" y="56" width="12" height="45" rx="3"/><rect x="98" y="59" width="12" height="40" rx="3"/>
+      <rect x="114" y="62" width="12" height="35" rx="3"/>
+    </g>
+    <g stroke-linecap="round"><line x1="56" y1="8" x2="84" y2="40" stroke="#DDD" stroke-width="3"/><line x1="112" y1="6" x2="98" y2="42" stroke="#DDD" stroke-width="3"/></g>
+    <circle cx="86" cy="43" r="7" fill="url(#vx-g-black)" stroke="#EEE" stroke-width="2"/><circle cx="97" cy="46" r="7" fill="url(#vx-g-black)" stroke="#EEE" stroke-width="2"/>
+  </symbol>
+
+  <symbol id="vx-i-bass" viewBox="0 0 150 120">
+    <g stroke="url(#vx-g-chrome)" stroke-width="2"><line x1="6" y1="40" x2="144" y2="40"/><line x1="6" y1="56" x2="144" y2="56"/><line x1="6" y1="72" x2="144" y2="72"/><line x1="6" y1="88" x2="144" y2="88"/></g>
+    <path transform="translate(35.4 104) scale(0.1 -0.1)" fill="url(#vx-g-chrome)" stroke="#000" stroke-width="14" d="M50 123Q216 231 288 301Q336 348 373.0 408.5Q410 469 431.5 536.0Q453 603 453 669Q453 728 435.0 773.5Q417 819 383.0 845.0Q349 871 302 871Q284 871 264.5 867.0Q245 863 224 855Q181 839 158.0 813.5Q135 788 135 765Q135 756 143.0 752.0Q151 748 158 748Q168 748 183 752Q190 754 196.5 755.0Q203 756 210 756Q248 756 272.0 733.5Q296 711 296 674Q296 638 266.0 612.0Q236 586 195 586Q146 586 111.0 617.0Q76 648 76 697Q76 756 109.0 802.0Q142 848 198.5 874.0Q255 900 324 900Q400 900 460.0 867.0Q520 834 555.5 776.5Q591 719 591 646Q591 551 538 464Q511 419 476.5 379.0Q442 339 389.0 297.5Q336 256 256.0 208.0Q176 160 57 101ZM687.0 809.0Q710 809 726.0 793.0Q742 777 742.0 754.0Q742 731 726.0 715.5Q710 700 687.0 700.0Q664 700 648.0 715.5Q632 731 632.0 754.0Q632 777 648.0 793.0Q664 809 687.0 809.0ZM687.0 589.0Q710 589 726.0 573.0Q742 557 742.0 534.0Q742 511 726.0 495.5Q710 480 687.0 480.0Q664 480 648.0 495.5Q632 511 632.0 534.0Q632 557 648.0 573.0Q664 589 687.0 589.0Z"/>
+  </symbol>
+</svg>

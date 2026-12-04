@@ -174,3 +174,55 @@ class ValidateNotesTests(SimpleTestCase):
                     [{"midi": 60}]]:
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 music.validate_notes(bad)
+
+
+def frames_from(spec, step=0.033):
+    """Frames from [(seconds, midi or None, loudness)] runs; None = silence."""
+    frames, t = [], 0.0
+    for secs, midi, a in spec:
+        end = t + secs
+        while t < end - 1e-9:
+            f = music.midi_to_freq(midi) if midi is not None else 0
+            frames.append({"t": round(t, 3), "f": round(f, 1), "a": a})
+            t += step
+    return frames
+
+
+class BreathTests(SimpleTestCase):
+    """Breathing, re-sung notes and noise (the fixes from real recordings)."""
+
+    # At 60 BPM one beat = 1 second, so the numbers below read directly in beats.
+
+    def test_breath_inside_a_held_note_is_held_by_default(self):
+        # G held 1.4 s, then a 0.6 s breath (silence), then A: written as G for 2 beats.
+        frames = frames_from([(1.4, 67, 0.15), (0.6, None, 0.01), (1.0, 69, 0.15)])
+        notes = music.frames_to_notes(frames, bpm=60)
+        self.assertEqual([(n["midi"], n["start"], n["dur"]) for n in notes], [(67, 0, 2.0), (69, 2.0, 1.0)])
+
+    def test_rests_option_writes_the_gap(self):
+        frames = frames_from([(1.4, 67, 0.15), (0.6, None, 0.01), (1.0, 69, 0.15)])
+        notes = music.frames_to_notes(frames, bpm=60, breath_beats=0)
+        self.assertLess(notes[0]["dur"], 2.0)   # the gap stays a rest
+
+    def test_repeated_note_is_split_by_the_loudness_dip(self):
+        frames = frames_from([(0.95, 67, 0.15), (0.05, 67, 0.03), (1.0, 67, 0.15)])
+        notes = music.frames_to_notes(frames, bpm=60)
+        self.assertEqual([(n["midi"], n["start"]) for n in notes], [(67, 0), (67, 1.0)])
+
+    def test_tremolo_does_not_split_a_held_note(self):
+        # Loudness swelling and fading +-35% at 5.5 Hz (a strong tremolo) must stay one note.
+        import math
+        frames = [{"t": round(i * 0.033, 3), "f": round(music.midi_to_freq(67), 1),
+                   "a": 0.15 * (1 + 0.35 * math.sin(2 * math.pi * 5.5 * i * 0.033))} for i in range(90)]
+        notes = music.frames_to_notes(frames, bpm=60)
+        self.assertEqual(len(notes), 1)
+
+    def test_old_frames_without_loudness_still_work(self):
+        frames = [{"t": f["t"], "f": f["f"]} for f in frames_from([(1.0, 60, 0.1), (1.0, 62, 0.1)])]
+        self.assertEqual([n["midi"] for n in music.frames_to_notes(frames, bpm=60)], [60, 62])
+
+    def test_short_noisy_burst_is_not_a_note(self):
+        # What a breath looked like before the clarity gate: a few frames of random pitch.
+        burst = [{"t": 2.0 + i * 0.033, "f": f, "a": 0.08} for i, f in enumerate([306.9, 1118.9, 579.9, 1378.5])]
+        frames = frames_from([(1.0, 60, 0.15)]) + burst
+        self.assertEqual([n["midi"] for n in music.frames_to_notes(frames, bpm=60)], [60])

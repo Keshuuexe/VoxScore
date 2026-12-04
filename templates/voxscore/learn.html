@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% comment %}
-  Screen 8: Learn. Lessons on the left and centre; the AI tutor on the right. The tutor form
-  posts to tutor-ask (ai_views.py), which renders this same template with `result`.
+  Screen 8: Learn. Lessons on the left and centre; a small card on the right links to the
+  Tutor page (ai_views.tutor_page) with this topic already chosen.
 {% endcomment %}
 {% block title %}Learn: {{ lesson.title }}{% endblock %}
 {% block content %}
@@ -15,7 +15,7 @@
     </nav>
   </aside>
 
-  <div class="col-lg-6">
+  <div class="col-lg-7">
     <h1 class="vx-page-title">{{ lesson.title }}</h1>
     <p class="fs-5">{{ lesson.body }}</p>
     <div class="vx-card">
@@ -28,34 +28,14 @@
     </div>
   </div>
 
-  <aside class="col-lg-4">
-    <div class="vx-card h-100 d-flex flex-column gap-3">
-      <div class="d-flex align-items-center gap-2"><strong>Ask the tutor</strong><span class="vx-pill vx-pill--ai">AI</span></div>
-      {% if question %}<div class="vx-bubble vx-bubble--me">{{ question }}</div>{% endif %}
-      {% if result %}
-        {% if result.answer %}
-          <div class="vx-bubble vx-bubble--ai">
-            <div style="white-space:pre-line">{{ result.answer }}</div>
-            <div class="small vx-sub mt-2">
-              {% if result.source == "groq" %}Answered by AI ({{ result.model }}).
-              {% elif result.source == "local" %}Answered by the local model ({{ result.model }}).
-              {% else %}Built-in tip: no AI model was available.{% endif %}
-            </div>
-          </div>
-        {% else %}
-          <div class="alert alert-warning py-2 small mb-0">{{ result.note }}</div>
-        {% endif %}
-      {% endif %}
-      <form method="post" action="{% url 'tutor-ask' lesson.slug %}" class="mt-auto d-grid gap-2">
-        {% csrf_token %}
-        {{ form.topic }}
-        <label class="form-label small fw-semibold mb-0" for="{{ form.score.id_for_label }}">{{ form.score.label }}</label>
-        {{ form.score }}
-        <label class="visually-hidden" for="{{ form.question.id_for_label }}">Question</label>
-        <div class="d-flex gap-2">{{ form.question }}<button class="btn btn-vx" type="submit">Send</button></div>
-        {% for error in form.question.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
-        <div class="small vx-sub">For example: “Why does my song sound sad?” or “What interval did I sing at the start?”</div>
-      </form>
+  <aside class="col-lg-3">
+    <div class="vx-card">
+      <div class="d-flex align-items-center gap-2 mb-2"><strong>Questions?</strong><span class="vx-pill vx-pill--ai">AI</span></div>
+      <p class="small vx-sub mb-2">The Tutor gives short answers about {{ lesson.title|lower }} or your own recordings.</p>
+      <div class="d-grid gap-1 mb-3">
+        {% for q in starters %}<a class="vx-chip text-start" href="{% url 'tutor' %}?topic={{ lesson.slug }}&amp;q={{ q|urlencode }}">{{ q }}</a>{% endfor %}
+      </div>
+      <a class="btn btn-vx w-100" href="{% url 'tutor' %}?topic={{ lesson.slug }}">Open the Tutor</a>
     </div>
   </aside>
 </div>

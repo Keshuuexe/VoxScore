@@ -7,6 +7,7 @@ VoxScore's data model.
     Score            a song project in the Studio: tempo, time signature, key
     Part             one voice in a Score (melody, harmony...), notes stored as JSON
     AIEvent          one row per AI request, for rate limiting and a future analytics page
+    TutorMessage     one question to the theory tutor and its short answer (the Tutor history)
 
 Every user-owned row has a `user` (directly or through its Score), and every view filters on
 it, so one account can never read another's recordings or scores.
@@ -139,6 +140,10 @@ class Score(models.Model):
     beat_unit = models.PositiveSmallIntegerField(default=4)
     # Key as detected from the first part, e.g. "G major". Blank until something is sung.
     key_name = models.CharField(max_length=20, blank=True)
+    # The song this is a cover of, once the user confirms it (Studio "What song is this?"):
+    # {"source": "catalog"|"itunes", "ref", "title", "artist", "album", "year", "artwork",
+    #  "preview", "url"}. Empty dict = not set. Written only by ai_views.song_choose.
+    song = models.JSONField(default=dict, blank=True)
     created = models.DateTimeField(auto_now_add=True)
     updated = models.DateTimeField(auto_now=True)
 
@@ -147,6 +152,10 @@ class Score(models.Model):
 
     def __str__(self):
         return self.title
+
+    def sung_part(self):
+        """The user's own first melody (not an AI suggestion, not a reference melody)."""
+        return self.parts.filter(pending=False).exclude(source=Part.Source.REFERENCE).first()
 
     def get_absolute_url(self):
         return reverse("score-editor", args=[self.pk])
@@ -161,6 +170,7 @@ class Part(models.Model):
         SUNG = "sung", "Sung"
         AI = "ai", "AI suggestion"
         EDITED = "edited", "Edited"
+        REFERENCE = "ref", "Reference"
 
     score = models.ForeignKey(Score, on_delete=models.CASCADE, related_name="parts")
     name = models.CharField(max_length=40, default="Melody")
@@ -192,6 +202,8 @@ class AIEvent(models.Model):
         TUTOR = "tutor", "Theory tutor"
         COACH = "coach", "Practice coach"
         HARMONY = "harmony", "Harmony suggestion"
+        IDENTIFY = "identify", "Song identification"
+        SEARCH = "search", "Song search"
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
     feature = models.CharField(max_length=10, choices=Feature.choices)
@@ -206,3 +218,35 @@ class AIEvent(models.Model):
 
     def __str__(self):
         return f"{self.feature} via {self.source}"
+
+
+class TutorMessage(models.Model):
+    """One question and answer on the Tutor page, kept so the user can look back at them."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                             related_name="tutor_messages")
+    topic = models.CharField(max_length=20, blank=True)
+    # The recording the question was about, if any. Deleting the score keeps the answer.
+    score = models.ForeignKey(Score, null=True, blank=True, on_delete=models.SET_NULL)
+    question = models.CharField(max_length=600)
+    answer = models.TextField()
+    try_it = models.CharField(max_length=200, blank=True)
+    example = models.JSONField(default=list, blank=True)   # MIDI numbers, played one per beat
+    source = models.CharField(max_length=14)                # groq, local or rules
+    model_name = models.CharField(max_length=80, blank=True)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created"]
+
+    def __str__(self):
+        return self.question[:60]
+
+    @property
+    def example_names(self):
+        return [music.midi_to_name(m) for m in self.example]
+
+    @property
+    def topic_title(self):
+        from . import lessons
+        return lessons.BY_SLUG[self.topic]["title"] if self.topic in lessons.BY_SLUG else ""
