@@ -26,6 +26,7 @@ urlpatterns = [
 
     # Screens 6-7: Studio
     path("studio/", views.studio_record, name="studio-record"),
+    path("studio/arrangements/", views.arrangements, name="arrangements"),
     path("studio/transcribe/", views.studio_transcribe, name="studio-transcribe"),
     path("studio/<int:pk>/", views.score_editor, name="score-editor"),
     path("studio/<int:pk>/record/", views.studio_record, name="score-record"),
@@ -55,4 +56,5 @@ urlpatterns = [
     # Screen 9: Profile
     path("profile/", views.profile, name="profile"),
     path("profile/range/", views.range_save, name="range-save"),
+    path("profile/pitch/", views.pitch_calibration, name="pitch-calibration"),
 ]

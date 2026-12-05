@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% load static %}
+{% comment %}
+  Studio > Arrangements: every score this user has recorded, newest first, each with its opening
+  bars engraved as a preview. Everything recorded in the Studio is saved here automatically.
+{% endcomment %}
+{% block title %}Arrangements{% endblock %}
+{% block content %}
+<h1 class="vx-page-title">Studio</h1>
+{% include "voxscore/_studio_tabs.html" %}
+
+<form class="vx-arr-tools" method="get" role="search">
+  <label class="visually-hidden" for="arr-q">Search arrangements</label>
+  <input class="form-control" id="arr-q" name="q" value="{{ q }}" placeholder="Search by title or song" maxlength="80">
+  <label class="visually-hidden" for="arr-sort">Sort</label>
+  <select class="form-select" id="arr-sort" name="sort" onchange="this.form.submit()">
+    <option value="recent" {% if sort == 'recent' %}selected{% endif %}>Recently edited</option>
+    <option value="title" {% if sort == 'title' %}selected{% endif %}>Title A–Z</option>
+    <option value="oldest" {% if sort == 'oldest' %}selected{% endif %}>Oldest first</option>
+  </select>
+  <button class="btn btn-outline-vx" type="submit">Search</button>
+  <a class="btn btn-vx ms-auto" href="{% url 'studio-record' %}">● Record a new melody</a>
+</form>
+
+{% if items %}
+  <div class="vx-arr-grid">
+    {% for it in items %}
+      <article class="vx-arr-card">
+        <a class="vx-arr-sheet" href="{{ it.score.get_absolute_url }}" aria-label="Open {{ it.score.title }}">
+          <div class="vx-arr-preview" data-abc-preview="{{ forloop.counter0 }}"></div>
+        </a>
+        <div class="vx-arr-body">
+          <h2 class="vx-arr-title"><a href="{{ it.score.get_absolute_url }}">{{ it.score.title }}</a></h2>
+          {% if it.score.song.title %}<div class="small vx-sub">Cover of {{ it.score.song.title }}{% if it.score.song.artist %} · {{ it.score.song.artist }}{% endif %}</div>{% endif %}
+          <div class="vx-arr-facts">
+            <span>{{ it.score.key_name|default:"Key –" }}</span><span>{{ it.score.time_signature }}</span><span>{{ it.score.tempo_bpm }} BPM</span><span>{{ it.bars }} bar{{ it.bars|pluralize }}</span>
+          </div>
+          <div class="vx-arr-when">Edited {{ it.score.updated|timesince }} ago</div>
+          <div class="vx-arr-parts">
+            {% for p in it.parts %}<span class="vx-pill">{{ p.name }}</span>{% empty %}<span class="small vx-sub">No parts</span>{% endfor %}
+          </div>
+          <div class="vx-arr-foot">
+            <a class="btn btn-vx" href="{{ it.score.get_absolute_url }}">Open</a>
+            <a class="btn btn-outline-vx" href="{% url 'score-record' it.score.pk %}" title="Record another part">+&nbsp;Part</a>
+            <a class="btn btn-outline-vx" href="{% url 'score-export' it.score.pk 'musicxml' %}" title="Download MusicXML">MusicXML</a>
+            <form method="post" action="{% url 'score-delete' it.score.pk %}" onsubmit="return confirm('Delete “{{ it.score.title|escapejs }}”? This cannot be undone.')">
+              {% csrf_token %}<button class="btn btn-outline-vx" type="submit" title="Delete" aria-label="Delete {{ it.score.title }}">&#x2715;</button>
+            </form>
+          </div>
+        </div>
+      </article>
+    {% endfor %}
+  </div>
+  {{ previews|json_script:"arr-previews" }}
+{% elif q %}
+  <div class="vx-card text-center py-5"><p class="mb-2">No arrangements match “{{ q }}”.</p><a href="{% url 'arrangements' %}">Show all</a></div>
+{% else %}
+  <div class="vx-card vx-arr-empty text-center py-5">
+    <div class="vx-glyph vx-arr-empty-glyph" aria-hidden="true">&#x1D11E;</div>
+    <h2 class="h4 mt-2">No arrangements yet</h2>
+    <p class="vx-sub">Sing a melody in the Studio and it appears here as sheet music, ready to edit and build on.</p>
+    <a class="btn btn-vx" href="{% url 'studio-record' %}">● Record your first melody</a>
+  </div>
+{% endif %}
+{% endblock %}
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/abcjs@6.4.4/dist/abcjs-basic-min.js"></script>
+<script>
+  /* Engrave each card's opening bars (the same renderer as the score page). */
+  (function () {
+    const abcs = Vox.readJSON("arr-previews") || [];
+    if (!window.ABCJS) return;
+    document.querySelectorAll("[data-abc-preview]").forEach((el) => {
+      const abc = abcs[+el.dataset.abcPreview];
+      if (abc) ABCJS.renderAbc(el, abc, { responsive: "resize", staffwidth: 520, scale: 0.85, paddingtop: 0, paddingbottom: 0 });
+    });
+  })();
+</script>
+{% endblock %}

@@ -21,6 +21,7 @@ dicts (start and dur in beats) is exactly the shape the browser and voxscore/mus
 from django.conf import settings
 from django.db import models
 from django.urls import reverse
+from django.utils import timezone
 
 from . import music
 
@@ -43,6 +44,10 @@ class Profile(models.Model):
     voice_type = models.CharField(max_length=12, choices=VoiceType.choices, blank=True)
     # The AI harmony assistant is OFF until the user turns it on (wireframe screen 7).
     ai_harmony_enabled = models.BooleanField(default=False)
+    # How this singer tends to be off pitch (music.update_singer_profile): learned from
+    # "Calibrate your pitch" and refined after every warmup and Studio take. Transcription
+    # takes it into account; practice scores deliberately do not.
+    pitch_profile = models.JSONField(default=dict, blank=True)
 
     def __str__(self):
         return f"Profile of {self.user}"
@@ -52,6 +57,23 @@ class Profile(models.Model):
         if self.range_low is None or self.range_high is None:
             return "Not tested yet"
         return f"{music.midi_to_name(self.range_low)} – {music.midi_to_name(self.range_high)}"
+
+    @property
+    def pitch_summary(self):
+        return music.describe_singer(self.pitch_profile)
+
+    @property
+    def pitch_calibrated(self):
+        return bool(self.pitch_profile and any(
+            b.get("n", 0) >= music.PROFILE_MIN_EVIDENCE for b in (self.pitch_profile.get("bands") or {}).values()))
+
+    def learn_pitch(self, samples, source, scoop=None):
+        """Fold one session's intonation evidence into pitch_profile (the caller saves)."""
+        if not samples and not scoop:
+            return
+        self.pitch_profile = music.update_singer_profile(
+            self.pitch_profile, samples, source, music.band_edges(self.range_low, self.range_high),
+            when=timezone.now().isoformat(), scoop=scoop)
 
     def set_range(self, low, high):
         low, high = sorted((int(low), int(high)))
@@ -121,6 +143,9 @@ class PracticeSession(models.Model):
     pitch_accuracy = models.FloatField(null=True, blank=True)
     rhythm_accuracy = models.FloatField(null=True, blank=True)
     tone_stability = models.FloatField(null=True, blank=True)
+    # The detail behind the scores, for feedback screens: {"tone": music.tone_report(...),
+    # "timing": music.timing_report(...), "latency_ms": calibration used, "fps": frame rate}.
+    details = models.JSONField(default=dict, blank=True)
     # The AI coach's short summary, written on request.
     coach_feedback = models.TextField(blank=True)
 
@@ -163,6 +188,19 @@ class Score(models.Model):
     @property
     def time_signature(self):
         return f"{self.beats_per_bar}/{self.beat_unit}"
+
+    def full_score(self, parts=None, names=False):
+        """
+        Every accepted part on one engraved page (music.score_to_abc): (abc, note_map), where
+        note_map entries are [start_char, end_char, part_id, note_index] for click-to-edit.
+        """
+        parts = list(parts if parts is not None else self.parts.filter(pending=False))
+        owner = self.user.get_full_name() or self.user.get_username()
+        abc, note_map = music.score_to_abc(
+            [(p.name, p.notes) for p in parts], title=self.title, bpm=self.tempo_bpm,
+            beats_per_bar=self.beats_per_bar, beat_unit=self.beat_unit, key_name=self.key_name,
+            composer=f"Arranged by {owner}", names=names)
+        return abc, [[s, e, parts[i].pk, n] for s, e, i, n in note_map]
 
 
 class Part(models.Model):

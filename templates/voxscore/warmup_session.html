@@ -25,6 +25,8 @@
         <div><span class="vx-label">Now</span> <span id="now-note" class="vx-mono">–</span></div>
         <div><span class="vx-label">Target</span> <span id="target-note" class="vx-mono">–</span></div>
         <div><span class="vx-label">On target</span> <span id="txt-pitch" class="vx-mono">–</span></div>
+        <div><span class="vx-label">Tone</span> <span id="txt-tone" class="vx-mono">–</span></div>
+        <div class="ms-auto">{% include "voxscore/_calibrate.html" %}</div>
       </div>
     </div>
   </div>
@@ -61,10 +63,13 @@
   </div>
 </div>
 {{ warmup_data|json_script:"warmup-data" }}
+{% include "voxscore/_calibrate.html" with dialog=True %}
 {% endblock %}
 {% block extra_js %}
 <script>
   window.VOX_URLS = { save: "{% url 'session-save' %}", coach: "{% url 'session-coach' 0 %}" };
 </script>
 <script src="{% static 'js/warmup.js' %}"></script>
+<script src="{% static 'js/calibrate-core.js' %}"></script>
+<script src="{% static 'js/calibrate.js' %}"></script>
 {% endblock %}

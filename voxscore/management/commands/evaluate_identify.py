@@ -38,11 +38,14 @@ from voxscore.management.commands.evaluate_transcription import sing
 WRONG = {"clean": 0.0, "typical": 0.06, "messy": 0.12}
 
 
+MAX_SHIFT = 5   # set by --max-shift: how far from the catalog key the simulated singer may be
+
+
 def fragment(song, length, rng, wrong):
     notes = song["notes"]
     n = min(length, len(notes))
     i = rng.randint(0, len(notes) - n)
-    shift = rng.randint(-5, 5)
+    shift = rng.randint(-MAX_SHIFT, MAX_SHIFT)
     out = []
     for x in notes[i:i + n]:
         midi = x["midi"] + shift + (rng.choice([-2, -1, 1, 2]) if rng.random() < wrong else 0)
@@ -59,10 +62,14 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--trials", type=int, default=6)
+        parser.add_argument("--max-shift", type=int, default=11,
+                            help="Sing each fragment up to this many semitones from the catalog key (11 = any key).")
         parser.add_argument("--seed", type=int, default=11)
         parser.add_argument("--ai", action="store_true", help="Also evaluate the live AI guesses (needs Groq + internet).")
 
     def handle(self, *args, **opts):
+        global MAX_SHIFT
+        MAX_SHIFT = opts["max_shift"]
         rng = random.Random(opts["seed"])
         results, timings = {}, []
         self.stdout.write(f"\nSONG IDENTIFICATION · {len(songs.CATALOG)} catalog songs · {opts['trials']} takes each per cell\n")
@@ -107,7 +114,7 @@ class Command(BaseCommand):
         if opts["ai"]:
             results["ai"] = self.evaluate_ai(rng)
 
-        results.update(catalog_size=len(songs.CATALOG), trials=opts["trials"], seed=opts["seed"])
+        results.update(catalog_size=len(songs.CATALOG), trials=opts["trials"], seed=opts["seed"], max_shift=MAX_SHIFT)
         out = Path(settings.BASE_DIR) / "docs" / "evaluation" / "identify_eval.json"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(results, indent=2))

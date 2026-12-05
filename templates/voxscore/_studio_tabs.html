@@ -1,0 +1,4 @@
+<nav class="vx-tabs" aria-label="Studio">
+  <a href="{% url 'studio-record' %}" {% if tab == 'record' %}aria-current="page"{% endif %}>Record</a>
+  <a href="{% url 'arrangements' %}" {% if tab == 'arrangements' %}aria-current="page"{% endif %}>Arrangements</a>
+</nav>

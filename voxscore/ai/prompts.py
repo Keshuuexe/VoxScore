@@ -81,8 +81,9 @@ def build_harmony_messages(melody, key_name, voice, low, high):
 
 IDENTIFY_SYSTEM = (
     "You identify songs from a melody someone sang. You get the sung notes in order (note name "
-    "and length in beats) and the intervals between them in semitones; the key may differ from "
-    "the original recording. Reply with ONLY a JSON object: "
+    "and length in beats), moved into C major or A minor so the singer's key does not matter, "
+    "the intervals between them in semitones, and the up/down shape (U up, D down, R repeat). "
+    "The original recording may be in any key. Reply with ONLY a JSON object: "
     '{"guesses": [{"title": "...", "artist": "..."}]} with at most 3 real, well-known songs whose '
     "melody contains this sequence of intervals, most likely first. If you are not reasonably "
     'sure, reply {"guesses": []}. Never invent songs. Do not write lyrics.'

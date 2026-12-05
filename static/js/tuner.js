@@ -8,7 +8,7 @@
   let frames = [], detector = null, started = 0;
 
   // ---- Metronome
-  const metro = new Vox.Metronome(bpm(), 4, () => stats.addBeat());
+  const metro = new Vox.Metronome(bpm(), 4, (beat, when) => stats.addBeat(when));
   $("bpm-down").onclick = () => { bpmInput.value = bpm() - 5; metro.bpm = bpm(); };
   $("bpm-up").onclick = () => { bpmInput.value = bpm() + 5; metro.bpm = bpm(); };
   bpmInput.onchange = () => { metro.bpm = bpm(); };
@@ -52,9 +52,12 @@
       `${cents > 0 ? "+" : ""}${cents} cents · ${Math.abs(cents) <= 10 ? "in tune" : cents > 0 ? "sharp, go down" : "flat, go up"}`;
     $("needle").style.left = Math.max(2, Math.min(98, 50 + cents)) + "%";
     Vox.setBar("pitch", stats.pitch(), stats.pitch() + "% on target");
-    const t = stats.tone();
-    Vox.setBar("tone", t, t == null ? "" : (t >= 75 ? "Steady" : t >= 50 ? "A little wobbly" : "Wobbly") + ` (${t}%)`);
-    if (metro.running) { const r = stats.rhythm(bpm()); Vox.setBar("rhythm", r, r == null ? "" : r + "% on beat"); }
+    const tone = stats.toneDetail();
+    if (tone) Vox.setBar("tone", Math.round(tone.steadiness), Vox.toneLabel(tone));
+    if (metro.running) {
+      const r = stats.rhythmDetail(bpm());
+      if (r) Vox.setBar("rhythm", r.score, Vox.timingLabel(r.ms));
+    }
   }
 
   $("mic").onclick = async (e) => {
@@ -82,10 +85,13 @@
     try {
       const r = await Vox.postJSON(window.VOX_URLS.save, {
         kind: "tuner", seconds: Math.round((Date.now() - started) / 1000), frames,
+        latency_ms: Vox.latency.ms(),
       });
       $("summary").classList.remove("d-none");
       $("sum-pitch").textContent = r.pitch == null ? "Pitch –" : `Pitch ${Math.round(r.pitch)}%`;
-      $("sum-tone").textContent = r.tone == null ? "Tone –" : `Tone ${Math.round(r.tone)}%`;
+      $("sum-tone").textContent = r.tone == null ? "Steadiness –" : `Steadiness ${Math.round(r.tone)}%`;
+      $("sum-vibrato").textContent = r.vibrato
+        ? `Vibrato ${r.vibrato.rate_hz.toFixed(1)} Hz · ±${Math.round(r.vibrato.extent_cents)}¢` : "No vibrato";
       const coachUrl = window.VOX_URLS.coach.replace("/0/", `/${r.id}/`);
       const old = $("coach-btn");
       const btn = old.cloneNode(true);  // drop the previous session's click handler

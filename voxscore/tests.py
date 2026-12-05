@@ -116,7 +116,32 @@ class JsonEndpointTests(TestCase):
         self.assertEqual(score.title, "Take 1")
         self.assertEqual([n["midi"] for n in score.parts.get().notes], [67, 69, 71, 67])
         self.assertTrue(score.key_name)
-        self.assertEqual(PracticeSession.objects.get(user=self.user).kind, "studio")
+        session = PracticeSession.objects.get(user=self.user)
+        self.assertEqual(session.kind, "studio")
+        report = r.json()["report"]
+        self.assertEqual(report["score"], score.pk)
+        self.assertIn("timing", report)
+        self.assertIn("tone", session.details)
+
+    def test_transcribe_records_the_calibrated_latency(self):
+        frames = sung_frames([67, 69, 71, 67], bpm=100, count_in_beats=4, step=0.016)
+        r = self.post("studio-transcribe", {"frames": frames, "bpm": 100, "count_in_beats": 4,
+                                            "latency_ms": 142})
+        self.assertEqual(r.status_code, 200, r.content)
+        details = PracticeSession.objects.get(user=self.user).details
+        self.assertEqual(details["latency_ms"], 142)
+        self.assertGreater(details["fps"], 55)
+
+    def test_exports_musicxml_and_midi(self):
+        score = Score.objects.create(user=self.user, title="My song", tempo_bpm=100, key_name="D major")
+        Part.objects.create(score=score, notes=[{"midi": 62, "start": 0, "dur": 1}, {"midi": 66, "start": 1, "dur": 3}])
+        r = self.client.get(reverse("score-export", args=[score.pk, "musicxml"]))
+        self.assertEqual(r.status_code, 200)
+        self.assertIn(b"<score-partwise", r.content)
+        self.assertIn('filename="My song.musicxml"', r["Content-Disposition"])
+        r = self.client.get(reverse("score-export", args=[score.pk, "mid"]))
+        self.assertEqual((r.status_code, r["Content-Type"], r.content[:4]), (200, "audio/midi", b"MThd"))
+        self.assertEqual(self.client.get(reverse("score-export", args=[score.pk, "wav"])).status_code, 404)
 
     def test_transcribe_adds_a_part_to_an_existing_score(self):
         score = Score.objects.create(user=self.user, tempo_bpm=100)
@@ -177,3 +202,80 @@ class AbcRenderTests(TestCase):
         self.assertIn("K:D", abc)
         self.assertIn("T:Lead", abc)
         self.assertEqual(music.estimate_key(part.notes), "D major")
+
+
+class ArrangementsTests(TestCase):
+    """Studio > Arrangements: each user's scores, with previews, search and their own only."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("arranger", password="pw-123456789")
+        other = get_user_model().objects.create_user("someone", password="pw-123456789")
+        self.mine = Score.objects.create(user=self.user, title="Moon River", key_name="C major")
+        Part.objects.create(score=self.mine, notes=[{"midi": 60, "start": 0, "dur": 1}])
+        Score.objects.create(user=self.user, title="Danny Boy")
+        Score.objects.create(user=other, title="Not yours")
+        self.client.force_login(self.user)
+
+    def test_lists_only_my_scores_with_previews(self):
+        r = self.client.get(reverse("arrangements"))
+        self.assertContains(r, "Moon River")
+        self.assertContains(r, "Danny Boy")
+        self.assertNotContains(r, "Not yours")
+        self.assertContains(r, "arr-previews")
+
+    def test_search(self):
+        r = self.client.get(reverse("arrangements"), {"q": "moon"})
+        self.assertContains(r, "Moon River")
+        self.assertNotContains(r, "Danny Boy")
+
+    def test_editor_gets_the_full_score_and_note_map(self):
+        r = self.client.get(self.mine.get_absolute_url())
+        data = r.context["editor_data"]
+        self.assertIn("%%", data["abc"] + "%%")
+        self.assertEqual(data["map"][0][2:], [self.mine.parts.get().pk, 0])
+
+    def test_part_save_returns_the_re_engraved_score(self):
+        part = self.mine.parts.get()
+        r = self.client.post(reverse("part-save", args=[part.pk]),
+                             json.dumps({"notes": [{"midi": 62, "start": 0, "dur": 2}]}), content_type="application/json")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("D8", r.json()["score"]["abc"])
+
+    def test_deleting_returns_to_arrangements(self):
+        r = self.client.post(reverse("score-delete", args=[self.mine.pk]))
+        self.assertRedirects(r, reverse("arrangements"))
+
+
+class PitchProfileViewTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("tuner", password="pw-123456789")
+        self.client.force_login(self.user)
+
+    def post(self, name, data):
+        return self.client.post(reverse(name), json.dumps(data), content_type="application/json")
+
+    def test_calibration_saves_the_profile(self):
+        samples = [{"target": m, "cents": -35, "spread": 12} for m in (48, 50, 52, 55, 57, 60, 62, 64)]
+        r = self.post("pitch-calibration", {"samples": samples, "scoop": {"scoop_ms": 90, "scoop_cents": 60}})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.json()["calibrated"])
+        prof = Profile.objects.get(user=self.user)
+        self.assertEqual(prof.pitch_profile["scoop_ms"], 90)
+        self.assertIn("flat", prof.pitch_summary)
+        self.assertContains(self.client.get(reverse("profile")), "Your pitch profile")
+
+    def test_calibration_rejects_nonsense(self):
+        self.assertEqual(self.post("pitch-calibration", {"samples": [{"target": 60, "cents": 0}]}).status_code, 400)
+        bad = [{"target": 60, "cents": 900}] * 4
+        self.assertEqual(self.post("pitch-calibration", {"samples": bad}).status_code, 400)
+
+    def test_studio_take_uses_and_updates_the_profile(self):
+        Profile.objects.get_or_create(user=self.user)
+        Profile.objects.filter(user=self.user).update(pitch_profile={
+            "bands": {"mid": {"midi": 67, "cents": -60.0, "n": 30}}, "spread": 10})
+        frames = [dict(f, f=f["f"] * 2 ** (-60 / 1200)) for f in sung_frames([67, 69, 71, 72], bpm=60, step=0.016)]
+        r = self.post("studio-transcribe", {"frames": frames, "bpm": 60, "key": "C major"})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual([n["midi"] for n in Score.objects.get(user=self.user).parts.get().notes], [67, 69, 71, 72])
+        self.assertTrue(r.json()["report"]["tuning"]["corrected"])
+        self.assertEqual(Profile.objects.get(user=self.user).pitch_profile["history"][-1]["source"], "studio")

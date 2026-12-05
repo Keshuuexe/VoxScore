@@ -1,0 +1,46 @@
+{% comment %}
+  Timing calibration (static/js/calibrate.js): a chip that shows whether this device is
+  calibrated, and the dialog that measures it. Include the chip where timing matters, and the
+  dialog once per page with {% include "voxscore/_calibrate.html" with dialog=True %}.
+{% endcomment %}
+{% if dialog %}
+<dialog class="vx-dialog" id="vx-calibrate" aria-labelledby="cal-title">
+  <div class="vx-dialog-head">
+    <span class="vx-label text-white-50">Practice toolkit</span>
+    <h2 class="h4 mb-0" id="cal-title">Timing calibration</h2>
+  </div>
+  <div class="vx-dialog-body">
+    <p class="mb-3">Speakers, headphones and Bluetooth all delay sound a little, so without this every singer looks <em>late</em>. VoxScore measures your setup once and subtracts it.</p>
+    <div class="vx-cal-meter">
+      <div class="flex-grow-1">
+        <div class="vx-cal-dots" id="cal-dots" aria-hidden="true"></div>
+        <div class="vx-cal-level" aria-hidden="true"><div id="cal-level"></div></div>
+      </div>
+      <div class="vx-cal-readout vx-mono" id="cal-readout" aria-live="polite">– ms</div>
+    </div>
+    <p class="vx-cal-status mt-3 mb-3" id="cal-status" aria-live="polite"></p>
+    <div class="d-grid gap-2">
+      <button class="btn btn-vx" type="button" id="cal-speakers">Measure automatically <span class="vx-btn-note">speakers · stay quiet</span></button>
+      <button class="btn btn-outline-vx" type="button" id="cal-clap">Clap along <span class="vx-btn-note">headphones, or if automatic fails</span></button>
+    </div>
+    <details class="vx-cal-manual mt-3">
+      <summary>Set it by hand</summary>
+      <div class="d-flex align-items-center gap-2 mt-2">
+        <label class="visually-hidden" for="cal-manual-ms">Delay in milliseconds</label>
+        <input class="form-range flex-grow-1" type="range" id="cal-manual-ms" min="0" max="400" step="5" value="0">
+        <output class="vx-mono" id="cal-manual-out" for="cal-manual-ms">0 ms</output>
+        <button class="btn btn-outline-vx btn-sm" type="button" id="cal-manual-save">Save</button>
+      </div>
+      <div class="small vx-sub mt-1">Typical: laptop speakers 20–80 ms, wired headphones 10–40 ms, Bluetooth 150–300 ms.</div>
+    </details>
+    <div class="d-flex justify-content-between align-items-center mt-3">
+      <button class="btn btn-link btn-sm px-0" type="button" id="cal-clear" hidden>Clear calibration</button>
+      <button class="btn btn-outline-vx btn-sm ms-auto" type="button" id="cal-close">Done</button>
+    </div>
+  </div>
+</dialog>
+{% else %}
+<button class="vx-cal-chip" type="button" data-cal-open data-cal-chip>
+  <span class="vx-cal-chip-led" aria-hidden="true"></span><span data-cal-text>Calibrate timing</span>
+</button>
+{% endif %}

@@ -2,6 +2,11 @@
   Screen 6: record a take. Record -> (optional count-in bar) -> sing along to the click while
   the pitch trace draws on the beat grid -> Stop posts every pitch frame to studio-transcribe,
   which builds the notes on the server (voxscore/music.py) and returns the editor URL.
+
+  Timing: frames are stamped on the audio clock and t = 0 is the exact moment the first click
+  is scheduled, so the grid is sample-accurate. The device's calibrated round-trip delay
+  (Vox.latency, measured in the calibration dialog) is subtracted from every frame, and backing
+  parts are scheduled on the same clock to start exactly on the downbeat.
 */
 (function () {
   "use strict";
@@ -9,7 +14,7 @@
   const existing = Vox.readJSON("score-data");      // null for a brand-new score
   const abcParts = Vox.readJSON("abc-parts") || [];
   const canvas = $("trace"), g = canvas.getContext("2d");
-  let detector = null, metro = null, frames = [], startedAt = 0, stopBacking = null;
+  let detector = null, metro = null, frames = [], startedAt = 0, stopBacking = null, latencySec = 0;
 
   // Backing parts must start exactly on the click, so load their piano keys now, not on Record.
   if (existing) Vox.piano.load(existing.parts.flat().map((n) => n.midi));
@@ -54,13 +59,18 @@
     g.stroke();
   }
 
+  // REC starts a take; pressing REC again stops it and transcribes (same as "Stop and transcribe").
   $("record").onclick = async () => {
-    if (detector) return;
+    if (detector) { if (!$("stop").disabled) $("stop").click(); return; }
     const s = settings(), countIn = $("count-in").checked ? s.beatsPerBar : 0;
     frames = [];
+    latencySec = Vox.latency.ms() / 1000;
     try {
       // a = loudness: lets the server hear a repeated note being re-sung ("G, G" rather than one long G).
-      detector = new Vox.PitchDetector((fr) => { frames.push({ t: fr.t, f: fr.f, a: fr.a }); draw(s.beatsPerBar, s.bpm, countIn); });
+      detector = new Vox.PitchDetector((fr) => {
+        frames.push({ t: Math.round((fr.t - latencySec) * 1000) / 1000, f: fr.f, a: fr.a });
+        draw(s.beatsPerBar, s.bpm, countIn);
+      });
       await detector.start();
     } catch (err) {
       $("status").textContent = "Microphone not available: " + err.message;
@@ -71,17 +81,18 @@
     metro = new Vox.Metronome(s.bpm, s.beatsPerBar, (beat) => {
       const bar = Math.floor((beat - countIn) / s.beatsPerBar) + 1;
       $("status").textContent = beat < countIn ? `Count-in… ${countIn - beat}` : `Listening… bar ${bar}, beat ${(beat - countIn) % s.beatsPerBar + 1}`;
-      if (beat === countIn && existing && $("play-parts") && $("play-parts").checked) {
-        const notes = existing.parts.flat();
-        stopBacking = Vox.playNotes(notes, s.bpm);
-      }
     });
     metro.start();
-    // The metronome's first click sounds 100 ms after start(); put t = 0 exactly there.
-    // Frames before it get a negative t, which the server ignores.
-    detector.t0 = performance.now() + 100;
+    // t = 0 is the first click's scheduled time on the audio clock. Frames before it get a
+    // negative t, which the server ignores.
+    detector.t0 = metro.startTime;
+    if (existing && $("play-parts") && $("play-parts").checked) {
+      stopBacking = Vox.playNotes(existing.parts.flat(), s.bpm, null, metro.startTime + countIn * 60 / s.bpm);
+    }
     startedAt = Date.now();
     $("record").setAttribute("aria-pressed", "true");
+    $("record").setAttribute("aria-label", "Stop recording and transcribe");
+    $("record").title = "Press again to stop";
     $("stop").disabled = false; $("discard").disabled = false;
     $("stop").dataset.countIn = countIn;
   };
@@ -92,6 +103,8 @@
     if (stopBacking) stopBacking();
     detector = null; metro = null; stopBacking = null;
     $("record").setAttribute("aria-pressed", "false");
+    $("record").setAttribute("aria-label", "Record");
+    $("record").title = "";
     $("stop").disabled = true; $("discard").disabled = true;
   }
 
@@ -104,7 +117,7 @@
     const body = {
       frames, bpm: s.bpm, beats_per_bar: s.beatsPerBar, beat_unit: s.beatUnit,
       count_in_beats: countIn, seconds: Math.round((Date.now() - startedAt) / 1000),
-      breath_beats: parseFloat($("breaths").value),
+      breath_beats: parseFloat($("breaths").value), latency_ms: Math.round(latencySec * 1000),
     };
     if (existing) {
       body.score = existing.id;
@@ -115,6 +128,8 @@
     }
     try {
       const r = await Vox.postJSON(window.VOX_URLS.transcribe, body);
+      // The editor shows this take's report once (static/js/editor.js).
+      try { sessionStorage.setItem("vx-take-report", JSON.stringify(r.report)); } catch (e) { /* private mode */ }
       $("status").textContent = `Found ${r.notes} notes in ${r.key || "an unknown key"}. Opening the editor…`;
       window.location = r.url;
     } catch (err) {

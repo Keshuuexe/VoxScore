@@ -5,9 +5,14 @@ The catalog holds the opening phrase of well-known PUBLIC-DOMAIN songs (all writ
 1929, or traditional), as {midi, dur-in-beats} pairs. Because they are public domain, VoxScore
 can also show the original melody next to the user's cover for comparison.
 
-Matching is key- and tempo-independent: a melody is compared as a sequence of intervals
-(semitone steps between notes) and duration ratios, with local alignment (Smith-Waterman), so
-the user can sing any part of the phrase, in any key, at any speed, with a wrong note or two.
+Matching is key- and tempo-independent, with two matchers whose scores are combined:
+  * intervals: semitone steps between notes and duration ratios, local alignment
+    (Smith-Waterman). Blind to the key by construction.
+  * notes after transposition: the notes themselves, trying all 12 keys and ignoring octave
+    slips. One wrong note costs one note here instead of two intervals, which helps most with
+    singers who misremember a note (query-by-humming systems use both ideas; see
+    Dannenberg & Hu, ISMIR 2004).
+The user can sing any part of the phrase, in any key, at any speed, with a wrong note or two.
 
 Songs outside the catalog are handled by voxscore/ai/song_search.py (an AI guess, checked
 against Apple's music catalog so it can never invent a song).
@@ -118,6 +123,8 @@ def get(slug):
 
 MIN_NOTES = 4          # fewer sung notes than this is too little to recognise anything
 LIKELY, POSSIBLE = 0.72, 0.5
+AGREE = 0.6            # "Likely" also needs BOTH matchers to score at least this
+AGREE_SHORT = 0.7      # ... or this, for phrases of fewer than 8 notes
 
 
 def collapse_repeats(notes):
@@ -200,6 +207,56 @@ def align(query, song_notes):
     return min(1.0, best / perfect), (i, bi), (j, bj), pairs
 
 
+def _note_features(notes):
+    """(MIDI note, log duration relative to the melody's median note) for each note."""
+    durs = [max(float(n["dur"]), 0.05) for n in notes]
+    med = sorted(durs)[len(durs) // 2]
+    return [(round(n["midi"]), math.log2(d / med)) for n, d in zip(notes, durs)]
+
+
+def _note_pair_score(q, s, shift):
+    # Distance in semitones after moving the song into the singer's key, ignoring octaves
+    # (a singer, or the pitch detector, jumping an octave is still the same note).
+    d = (q[0] - s[0] - shift) % 12
+    d = min(d, 12 - d)
+    pitch = 2.0 if d == 0 else (0.5 if d == 1 else -2.0)
+    dr = abs(q[1] - s[1])
+    rhythm = 0.4 if dr < 0.4 else (0.0 if dr < 1.0 else -0.3)
+    return pitch + rhythm
+
+
+def align_notes(query, song_notes):
+    """
+    Note-by-note local alignment after trying all 12 transpositions (the singer's key against the
+    song's). The interval matcher (align) is blind to the key by design, but one wrong note spoils
+    TWO intervals; here it costs one note, which is why query-by-humming systems often search
+    over transpositions instead (Dannenberg & Hu 2004 compare both). Returns (score 0-1, shift).
+    """
+    q, s = _note_features(query), _note_features(song_notes)
+    if len(q) < 2 or len(s) < 2:
+        return 0.0, 0
+    n, m = len(q), len(s)
+    best_all, best_shift = 0.0, 0
+    for shift in range(12):
+        prev = [0.0] * (m + 1)
+        best = 0.0
+        for i in range(1, n + 1):
+            cur = [0.0] * (m + 1)
+            for j in range(1, m + 1):
+                v = max(0.0, prev[j - 1] + _note_pair_score(q[i - 1], s[j - 1], shift),
+                        prev[j] + GAP, cur[j - 1] + GAP)
+                cur[j] = v
+                if v > best:
+                    best = v
+            prev = cur
+        if best > best_all:
+            best_all, best_shift = best, shift
+    # One fewer note than intervals would make short queries look stronger: normalise on the
+    # same footing as align() (intervals = notes - 1).
+    perfect = 2.4 * min(n, m)
+    return min(1.0, best_all / perfect), best_shift
+
+
 def compare(sung, song_notes):
     """
     How a cover lines up with the original melody: the matched note pairs, how many sung notes
@@ -230,11 +287,16 @@ def identify(notes, limit=3):
         return []
     results = []
     for song in CATALOG:
-        score = align(query, _COLLAPSED[song["slug"]])[0]
+        by_interval = align(query, _COLLAPSED[song["slug"]])[0]
+        by_note = align_notes(query, _COLLAPSED[song["slug"]])[0]
+        score = max(by_interval, by_note)
         if score >= POSSIBLE:
+            # Short phrases match by chance more easily, so they need closer agreement.
+            agree = AGREE if len(query) >= 8 else AGREE_SHORT
+            likely = score >= LIKELY and min(by_interval, by_note) >= agree
             results.append({"slug": song["slug"], "title": song["title"], "credit": song["credit"],
                             "confidence": round(score, 3),
-                            "label": "Likely" if score >= LIKELY else "Possible"})
+                            "label": "Likely" if likely else "Possible"})
     results.sort(key=lambda r: -r["confidence"])
     return results[:limit]
 

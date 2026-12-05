@@ -212,3 +212,34 @@ class SongViewTests(TestCase):
         with mock.patch("voxscore.ai.song_search.requests.get", return_value=itunes_response()):
             r = self.client.get(reverse("song-search"), {"q": "amazing grace"})
         self.assertEqual(r.json()["results"][0]["ref"], "amazing-grace")
+
+
+class KeyInvarianceTests(SimpleTestCase):
+    """Singing a song in ANY key finds it, and the AI is shown the melody moved to C."""
+
+    def test_every_catalog_song_in_all_twelve_keys(self):
+        for song in songs.CATALOG:
+            fragment = song["notes"][:10]
+            for shift in range(-6, 6):
+                found = songs.identify([{**n, "midi": n["midi"] + shift} for n in fragment])
+                self.assertTrue(found and found[0]["slug"] == song["slug"], (song["slug"], shift, found[:1]))
+
+    def test_one_wrong_note_in_another_key_still_matches(self):
+        notes = [dict(n) for n in songs.get("ode-to-joy")["notes"][:12]]
+        notes = [{**n, "midi": n["midi"] + 7} for n in notes]
+        notes[5]["midi"] += 2                      # misremembered note
+        self.assertEqual(songs.identify(notes)[0]["slug"], "ode-to-joy")
+
+    def test_note_matcher_finds_the_transposition(self):
+        twinkle = songs.get("twinkle")["notes"]
+        score, shift = songs.align_notes([{**n, "midi": n["midi"] + 3} for n in twinkle], twinkle)
+        self.assertGreater(score, 0.95)
+        self.assertEqual(shift, 3)
+
+    def test_ai_sees_the_melody_in_c(self):
+        from .ai import song_search
+        birthday = [{**n, "midi": n["midi"] + 7} for n in songs.get("happy-birthday")["notes"]]
+        names, steps = song_search._describe(birthday)
+        self.assertTrue(names.startswith("C5 (0.75), C5 (0.25), D5 (1), C5 (1), F5 (1), E5 (2)"), names)
+        self.assertIn("written here in C major", names)
+        self.assertIn("shape RUDUD", steps)

@@ -55,13 +55,22 @@ they can also search by title, artist or a description. A confirmed song marks t
 cover of it.
 
 - **Melody matching first** (`voxscore/songs.py`, no AI, no network): the sung notes are
-  compared with a built-in catalog of 26 public-domain melodies as intervals and duration
-  ratios, by local alignment, so any part of the tune, in any key and tempo, with a wrong note
-  or two, still matches. Repeated notes are merged on both sides because they are easily merged
-  or split when singing. For these songs VoxScore can also place the **original melody under
-  the singer's part, in their key**, and show how many notes matched.
+  compared with a built-in catalog of 26 public-domain melodies by two matchers, both blind to
+  the key and tempo, and the better score is used:
+  - **intervals** (semitone steps) and duration ratios, by local alignment;
+  - **notes after transposition**: the notes themselves, trying all 12 keys and ignoring octave
+    slips, so one misremembered note costs one note instead of two intervals (the trade-off
+    query-by-humming research describes; Dannenberg & Hu, ISMIR 2004).
+
+  So any part of the tune, in **any key** and tempo, with a wrong note or two, still matches.
+  "Likely" needs both matchers to agree (more closely for phrases under 8 notes). Repeated
+  notes are merged on both sides because they are easily merged or split when singing. For
+  these songs VoxScore can also place the **original melody under the singer's part, in their
+  key**, and show how many notes matched.
 - **AI guesses second** (`voxscore/ai/song_search.py`): only when no catalog song is a likely
-  match, Groq gets the sung note names and intervals (never audio) and names up to 3 songs.
+  match, Groq gets the melody **moved into C major / A minor** (so the singer's key doesn't
+  matter), its semitone steps and its up/down shape (Parsons code), never audio, and names up
+  to 3 songs.
   **Each guess is looked up in Apple's catalog (iTunes Search API) and dropped if it doesn't
   exist**, so the AI can't invent a song. Results are labelled "AI guess".
 - **Search:** short queries go straight to Apple's catalog; descriptions ("the song from
@@ -74,16 +83,19 @@ cover of it.
   confirms. True "Shazam for humming" services exist (e.g. ACRCloud) but are paid and need the
   audio itself, which VoxScore never uploads.
 - **Evaluation:** `python manage.py evaluate_identify` sings every catalog song through the
-  whole pipeline (simulated singer, pitch frames, transcription, matching):
+  whole pipeline (simulated singer, pitch frames, transcription, matching), each fragment in a
+  random key up to **11 semitones** from the catalog's (`--max-shift`):
 
   | Singer | 6 notes: top-1 / top-3 | 10 notes: top-1 / top-3 | "Likely" is right |
   |---|---|---|---|
-  | clean | 84.6% / 88.5% | 100% / 100% | 96-100% |
-  | typical | 76.3% / 84.6% | 91.0% / 92.3% | 86-98% |
-  | messy (some notes misremembered) | 47.4% / 57.1% | 55.8% / 59.0% | 75-91% |
+  | clean | 85.3% / 89.7% | 99.4% / 100.0% | 95.0-99.4% |
+  | typical | 82.1% / 91.7% | 93.6% / 97.4% | 90.3-99.3% |
+  | messy (some notes misremembered) | 52.6% / 64.7% | 73.7% / 82.1% | 72.2-98.0% |
 
-  150 random melodies outside the catalog: 0% were called a "Likely" match. Median time 1.5 ms.
-  `--ai` also tests the live AI's guesses (needs the Groq key and internet).
+  The interval matcher alone (the first version, keys within 5 semitones) scored 47.4% / 57.1%
+  and 55.8% / 59.0% for messy singers. 150 random melodies outside the catalog: 0.0% were
+  called a "Likely" match. Median time 13.22 ms. `--ai` also tests the live AI's guesses
+  (needs the Groq key and internet).
 
 ## Guardrails summary
 

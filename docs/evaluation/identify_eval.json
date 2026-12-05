@@ -1,49 +1,50 @@
 {
   "clean_6": {
     "takes": 156,
-    "top1": 84.6,
-    "top3": 88.5,
-    "likely_precision": 95.7,
-    "likely_rate": 88.5
+    "top1": 85.3,
+    "top3": 89.7,
+    "likely_precision": 95.0,
+    "likely_rate": 89.7
   },
   "clean_10": {
     "takes": 156,
-    "top1": 100.0,
+    "top1": 99.4,
     "top3": 100.0,
-    "likely_precision": 100.0,
+    "likely_precision": 99.4,
     "likely_rate": 100.0
   },
   "typical_6": {
     "takes": 156,
-    "top1": 76.3,
-    "top3": 84.6,
-    "likely_precision": 86.4,
-    "likely_rate": 75.6
+    "top1": 82.1,
+    "top3": 91.7,
+    "likely_precision": 90.3,
+    "likely_rate": 79.5
   },
   "typical_10": {
     "takes": 156,
-    "top1": 91.0,
-    "top3": 92.3,
-    "likely_precision": 98.3,
-    "likely_rate": 75.6
+    "top1": 93.6,
+    "top3": 97.4,
+    "likely_precision": 99.3,
+    "likely_rate": 86.5
   },
   "messy_6": {
     "takes": 156,
-    "top1": 47.4,
-    "top3": 57.1,
-    "likely_precision": 74.6,
-    "likely_rate": 40.4
+    "top1": 52.6,
+    "top3": 64.7,
+    "likely_precision": 72.2,
+    "likely_rate": 34.6
   },
   "messy_10": {
     "takes": 156,
-    "top1": 55.8,
-    "top3": 59.0,
-    "likely_precision": 91.1,
-    "likely_rate": 28.8
+    "top1": 73.7,
+    "top3": 82.1,
+    "likely_precision": 98.0,
+    "likely_rate": 31.4
   },
   "false_alarm_pct": 0.0,
-  "latency_ms_median": 1.52,
+  "latency_ms_median": 13.22,
   "catalog_size": 26,
   "trials": 6,
-  "seed": 11
+  "seed": 11,
+  "max_shift": 11
 }

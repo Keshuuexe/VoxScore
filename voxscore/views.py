@@ -33,8 +33,16 @@ from . import lessons, music, songs
 from .forms import SettingsForm
 from .models import Part, PracticeSession, Profile, Score, WarmupExercise
 
-MAX_FRAMES = 30 * 60 * 10   # ten minutes of pitch frames at ~30 per second
-MAX_BODY_BYTES = 2_000_000
+MAX_FRAMES = 64 * 60 * 10   # ten minutes of pitch frames at ~60 per second
+MAX_BODY_BYTES = 4_000_000
+
+# Export formats for the score editor: (content type, file extension).
+EXPORTS = {
+    "abc": ("text/vnd.abc; charset=utf-8", "abc"),
+    "json": ("application/json", "json"),
+    "musicxml": ("application/vnd.recordare.musicxml+xml", "musicxml"),
+    "mid": ("audio/midi", "mid"),
+}
 
 # Keys offered in the Studio and the editor's key menu.
 KEY_CHOICES = [f"{music.key_tonic_name(t, mode)} {mode}" for mode in ("major", "minor")
@@ -227,16 +235,38 @@ def session_save(request):
     if kind == PracticeSession.Kind.WARMUP:
         warmup = WarmupExercise.objects.filter(slug=str(data.get("warmup", ""))).first()
 
+    tone = music.tone_report(frames)
+    if kind == PracticeSession.Kind.WARMUP and targets:
+        # The intended notes are known: good evidence for the singer's pitch profile.
+        prof = get_profile(request.user)
+        prof.learn_pitch(music.intonation_samples(frames, targets=targets), "warmup")
+        prof.save(update_fields=["pitch_profile"])
     session = PracticeSession.objects.create(
         user=request.user, kind=kind, warmup=warmup,
         seconds=_int(data.get("seconds"), 0, 0, 36000),
         pitch_accuracy=music.pitch_accuracy(frames, targets),
-        tone_stability=music.tone_stability(frames),
+        tone_stability=tone["steadiness"] if tone else None,
+        details=_details(frames, tone=tone, latency=data.get("latency_ms")),
     )
     return JsonResponse({
         "ok": True, "id": session.pk,
         "pitch": session.pitch_accuracy, "tone": session.tone_stability,
+        "vibrato": tone["vibrato"] if tone else None,
     })
+
+
+def _details(frames, tone=None, timing=None, latency=None):
+    """The detail saved with a session (see PracticeSession.details)."""
+    out = {"fps": round(1 / music.frame_step(frames), 1) if frames else None}
+    if tone:
+        out["tone"] = tone
+    if timing:
+        out["timing"] = timing
+    try:
+        out["latency_ms"] = max(0, min(1000, int(latency))) if latency is not None else None
+    except (TypeError, ValueError):
+        out["latency_ms"] = None
+    return out
 
 
 # --------------------------------------------------------------------------------- studio
@@ -248,6 +278,8 @@ def studio_record(request, pk=None):
     parts = list(score.parts.filter(pending=False)) if score else []
     return render(request, "voxscore/studio_record.html", {
         "active": "studio",
+        "tab": "record",
+        "profile": get_profile(request.user),
         "score": score,
         "existing_parts": parts,
         "abc_parts": [p.abc() for p in parts],
@@ -289,8 +321,17 @@ def studio_transcribe(request):
         breath_beats = 1.0
     breath_beats = breath_beats if breath_beats in (0.0, 0.5, 1.0) else 1.0
 
+    # Key-aware decoding (music.decode_notes): the key the user chose or the score's key, and
+    # when recording over an arrangement, the other parts' notes as chord context.
+    chosen_key = score.key_name if score else str(data.get("key") or "")
+    chosen_key = chosen_key if chosen_key in KEY_CHOICES else None
+    context = [p.notes for p in score.parts.filter(pending=False)] if score else None
+    # The singer's pitch profile: their usual sharpness/flatness is allowed for while choosing notes.
+    prof = get_profile(request.user)
+    singer = prof.pitch_profile if prof.pitch_calibrated else None
     notes = music.frames_to_notes(frames, bpm, beats_per_bar, beat_unit, count_in,
-                                  breath_beats=breath_beats)
+                                  breath_beats=breath_beats, key_name=chosen_key, context=context,
+                                  singer=singer)
     if not notes:
         return _bad("No singing was detected. Check the microphone and try again.", status=422)
 
@@ -308,15 +349,29 @@ def studio_transcribe(request):
                         notes=music.strip_raw(notes), source=Part.Source.SUNG)
     score.save(update_fields=["updated"])
 
-    PracticeSession.objects.create(
+    tone = music.tone_report(frames)
+    timing = music.timing_report(notes, bpm)
+    # Learn from this take too (lightly: the intended notes are only inferred here).
+    take_samples = music.intonation_samples(frames, singer=singer)
+    prof.learn_pitch(take_samples, "studio")
+    prof.save(update_fields=["pitch_profile"])
+    tuning = {"summary": prof.pitch_summary, "corrected": bool(singer),
+              "take_cents": round(music._median([s_["cents"] for s_ in take_samples])) if take_samples else None}
+    session = PracticeSession.objects.create(
         user=request.user, kind=PracticeSession.Kind.STUDIO,
         seconds=_int(data.get("seconds"), 0, 0, 36000),
         pitch_accuracy=music.pitch_accuracy(frames),
         rhythm_accuracy=music.rhythm_accuracy(notes),
-        tone_stability=music.tone_stability(frames),
+        tone_stability=tone["steadiness"] if tone else None,
+        details=_details(frames, tone=tone, timing=timing, latency=data.get("latency_ms")),
     )
-    return JsonResponse({"ok": True, "url": score.get_absolute_url(), "notes": len(notes),
-                         "key": score.key_name})
+    return JsonResponse({
+        "ok": True, "url": score.get_absolute_url(), "notes": len(notes), "key": score.key_name,
+        # The take report the editor shows once (static/js/editor.js).
+        "report": {"score": score.pk, "pitch": session.pitch_accuracy,
+                   "rhythm": session.rhythm_accuracy, "tone": tone, "timing": timing,
+                   "latency_ms": session.details.get("latency_ms"), "tuning": tuning},
+    })
 
 
 @login_required
@@ -330,6 +385,9 @@ def score_editor(request, pk):
     cover = None
     if score.song.get("source") == "catalog" and sung and songs.get(score.song.get("ref")):
         cover = songs.compare(sung.notes, songs.get(score.song["ref"])["notes"])
+    accepted = [p for p in parts if not p.pending]
+    full_abc, note_map = score.full_score(accepted)
+    named_abc, named_map = score.full_score(accepted, names=True)
     return render(request, "voxscore/score_editor.html", {
         "cover": cover,
         "has_reference": any(p.source == Part.Source.REFERENCE for p in parts),
@@ -351,6 +409,9 @@ def score_editor(request, pk):
             "minNotes": songs.MIN_NOTES,
             "parts": [{"id": p.pk, "name": p.name, "notes": p.notes, "abc": p.abc(),
                        "pending": p.pending, "source": p.source} for p in parts],
+            "abc": full_abc,
+            "map": note_map,
+            "named": {"abc": named_abc, "map": named_map},
         },
     })
 
@@ -374,7 +435,10 @@ def part_save(request, pk):
         part.source = Part.Source.EDITED
     part.save()
     part.score.save(update_fields=["updated"])
-    return JsonResponse({"ok": True, "abc": part.abc()})
+    abc, note_map = part.score.full_score()
+    named, named_map = part.score.full_score(names=True)
+    return JsonResponse({"ok": True, "abc": part.abc(), "score": {"abc": abc, "map": note_map},
+                         "named": {"abc": named, "map": named_map}})
 
 
 @login_required
@@ -430,17 +494,62 @@ def score_delete(request, pk):
     score = get_object_or_404(Score, pk=pk, user=request.user)
     score.delete()
     flash.info(request, f"Deleted “{score.title}”.")
-    return redirect("profile")
+    return redirect("arrangements")
+
+
+@login_required
+def arrangements(request):
+    """
+    The user's arrangements: every score they have recorded, newest first, each with a preview of
+    its opening bars. Search by title or cover song; sort by recent, title or size.
+    """
+    q = request.GET.get("q", "").strip()[:80]
+    sort = request.GET.get("sort", "recent")
+    scores = Score.objects.filter(user=request.user).prefetch_related("parts")
+    if q:
+        scores = scores.filter(title__icontains=q) | scores.filter(song__title__icontains=q)
+    order = {"recent": "-updated", "title": "title", "oldest": "created"}.get(sort, "-updated")
+    items = []
+    for score in scores.order_by(order).distinct():
+        parts = [p for p in score.parts.all() if not p.pending]
+        preview = [(p.name, [n for n in p.notes if n["start"] < 2 * score.beats_per_bar]) for p in parts]
+        abc, _ = music.score_to_abc(preview or [("Melody", [])], title=None, bpm=score.tempo_bpm,
+                                    beats_per_bar=score.beats_per_bar, beat_unit=score.beat_unit,
+                                    key_name=score.key_name)
+        items.append({"score": score, "parts": parts, "preview": abc,
+                      "notes": sum(len(p.notes) for p in parts),
+                      "bars": max((int(n["start"] + n["dur"] + score.beats_per_bar - 1e-9) // score.beats_per_bar
+                                   for p in parts for n in p.notes), default=0)})
+    return render(request, "voxscore/arrangements.html", {
+        "active": "studio", "tab": "arrangements", "items": items, "q": q, "sort": sort,
+        "previews": [it["preview"] for it in items],
+        "total": Score.objects.filter(user=request.user).count(),
+    })
 
 
 @login_required
 def score_export(request, pk, fmt):
-    """Download the score as ABC (opens in MuseScore via abc2xml, or any ABC tool) or JSON."""
-    if fmt not in ("abc", "json"):
+    """
+    Download the score:
+      musicxml  MusicXML 4.0: opens in MuseScore, Sibelius, Finale, Dorico and most notation apps
+      mid       Standard MIDI File: one track per part, for GarageBand, Logic, Ableton, FL Studio
+      abc       ABC notation;  json  the raw notes
+    """
+    if fmt not in EXPORTS:
         raise Http404("Unknown export format.")
     score = get_object_or_404(Score, pk=pk, user=request.user)
     parts = score.parts.filter(pending=False)
     filename = "".join(c for c in score.title if c.isalnum() or c in " -_").strip() or "score"
+    content_type, ext = EXPORTS[fmt]
+    if fmt in ("musicxml", "mid"):
+        named = [(p.name, p.notes) for p in parts]
+        settings_ = dict(bpm=score.tempo_bpm, beats_per_bar=score.beats_per_bar,
+                         beat_unit=score.beat_unit, key_name=score.key_name, title=score.title)
+        body = (music.notes_to_musicxml(named, **settings_) if fmt == "musicxml"
+                else music.notes_to_midi(named, **settings_))
+        response = HttpResponse(body, content_type=content_type)
+        response["Content-Disposition"] = f'attachment; filename="{filename}.{ext}"'
+        return response
     if fmt == "abc":
         body = "\n".join(p.abc().replace("X:1", f"X:{i + 1}", 1) for i, p in enumerate(parts))
         response = HttpResponse(body, content_type="text/vnd.abc; charset=utf-8")
@@ -487,6 +596,19 @@ def _accuracy_chart(sessions, width=520, height=160):
             "first": values[0], "last": values[-1], "count": len(values)}
 
 
+def _pitch_chart(history, width=520, height=110):
+    """The pitch profile's overall offset per session (oldest left), 0 cents in the middle."""
+    values = [h.get("bias") for h in history or [] if h.get("bias") is not None]
+    if len(values) < 2:
+        return None
+    full = max(30.0, max(abs(v) for v in values) * 1.2)
+    step = width / (len(values) - 1)
+    mid = height / 2
+    points = " ".join(f"{i * step:.1f},{mid - v / full * mid:.1f}" for i, v in enumerate(values))
+    return {"points": points, "width": width, "height": height, "mid": mid,
+            "first": values[0], "last": values[-1], "count": len(values), "full": round(full)}
+
+
 @login_required
 def profile(request):
     """Screen 9: vocal range, accuracy over time, practice history, saved scores, settings."""
@@ -515,7 +637,46 @@ def profile(request):
         "scores": Score.objects.filter(user=request.user).annotate(n_parts=Count("parts")),
         "settings_form": settings_form,
         "streak": practice_streak(request.user),
+        "pitch_chart": _pitch_chart(prof.pitch_profile.get("history")),
+        "pitch_bands": [(name, (prof.pitch_profile.get("bands") or {}).get(name)) for name in ("low", "mid", "high")],
     })
+
+
+@login_required
+@require_POST
+def pitch_calibration(request):
+    """
+    POST JSON {samples: [{target, cents, spread}], scoop?: {scoop_ms, scoop_cents}} from
+    "Calibrate your pitch" (static/js/pitchcal.js): for each note VoxScore played, how far the
+    singer's steady pitch sat from it. Updates the pitch profile and returns its summary.
+    """
+    data = _json_body(request)
+    if data is None:
+        return _bad("Expected a JSON body.")
+    raw = data.get("samples")
+    if not isinstance(raw, list) or not 3 <= len(raw) <= 24:
+        return _bad("Sing at least three of the notes.")
+    samples = []
+    for item in raw:
+        try:
+            target, cents, spread = int(item["target"]), float(item["cents"]), float(item.get("spread", 15))
+        except (KeyError, TypeError, ValueError):
+            return _bad("Each sample needs target and cents.")
+        if not music.MIN_MIDI <= target <= music.MAX_MIDI or abs(cents) > 150 or not 0 <= spread <= 300:
+            return _bad("A sample is out of range.")
+        samples.append({"midi": target, "cents": round(cents, 1), "spread": round(spread, 1)})
+    scoop = None
+    if isinstance(data.get("scoop"), dict):
+        try:
+            scoop = {"scoop_ms": max(0.0, min(400.0, float(data["scoop"]["scoop_ms"]))),
+                     "scoop_cents": max(0.0, min(300.0, float(data["scoop"]["scoop_cents"])))}
+        except (KeyError, TypeError, ValueError):
+            scoop = None
+    prof = get_profile(request.user)
+    prof.learn_pitch(samples, "calibration", scoop=scoop)
+    prof.save(update_fields=["pitch_profile"])
+    return JsonResponse({"ok": True, "summary": prof.pitch_summary, "calibrated": prof.pitch_calibrated,
+                         "bands": prof.pitch_profile.get("bands", {})})
 
 
 @login_required

@@ -66,20 +66,23 @@
   function onFrame(fr) {
     frames.push({ t: fr.t, f: fr.f });
     const notes = notesFor(step);
-    const idx = Math.floor((fr.t - singStart) / spb);
+    // Which note you should be on, allowing for this device's calibrated audio delay.
+    const idx = Math.floor((fr.t - Vox.latency.ms() / 1000 - singStart) / spb);
     const target = idx >= 0 && idx < notes.length ? notes[idx] : null;
     stats.addFrame(fr, target);
     if (fr.f) $("now-note").textContent = Vox.midiToName(Vox.freqToMidi(fr.f));
     $("target-note").textContent = target != null ? Vox.midiToName(target) : "–";
     const p = stats.pitch();
     if (p != null) $("txt-pitch").textContent = p + "%";
+    const tone = stats.toneDetail();
+    if (tone && $("txt-tone")) $("txt-tone").textContent = Vox.toneLabel(tone);
     draw();
   }
 
-  function playPattern(onNote) {
+  function playPattern(onNote, at) {
     const notes = notesFor(step).map((m, i) => ({ midi: m, start: i, dur: 1 }));
     if (stopPlayback) stopPlayback();
-    stopPlayback = Vox.playNotes(notes, data.bpm, (i) => { activeIndex = i; render(); if (onNote) onNote(i); });
+    stopPlayback = Vox.playNotes(notes, data.bpm, (i) => { activeIndex = i; render(); if (onNote) onNote(i); }, at);
   }
 
   $("play").onclick = () => playPattern();
@@ -94,7 +97,9 @@
         await detector.start();
       }
       allTargets.push(...notesFor(step));
-      singStart = (performance.now() - detector.t0) / 1000 + 0.1;
+      // The guide starts at an exact audio-clock time, and the scoring window with it.
+      const at = Vox.audioContext().currentTime + 0.15;
+      singStart = at - detector.t0;
       btn.setAttribute("aria-pressed", "true");
       btn.textContent = "Listening…";
       playPattern((i) => {
@@ -103,7 +108,7 @@
           btn.textContent = step < data.steps - 1 ? "Sing next step" : "Sing again";
           if (step < data.steps - 1) { step++; render(); }
         }
-      });
+      }, at);
     } catch (err) {
       $("now-note").textContent = "Microphone not available: " + err.message;
     }
@@ -118,10 +123,11 @@
     try {
       const r = await Vox.postJSON(window.VOX_URLS.save, {
         kind: "warmup", warmup: data.slug, seconds: Math.round((Date.now() - started) / 1000),
-        frames, targets: [...new Set(allTargets)],
+        frames, targets: [...new Set(allTargets)], latency_ms: Vox.latency.ms(),
       });
+      const vib = r.vibrato ? ` · Vibrato ${r.vibrato.rate_hz.toFixed(1)} Hz, ±${Math.round(r.vibrato.extent_cents)}¢` : "";
       $("sum-text").textContent =
-        `Pitch on target: ${r.pitch == null ? "–" : Math.round(r.pitch) + "%"} · Tone steadiness: ${r.tone == null ? "–" : Math.round(r.tone) + "%"}. Saved to your profile.`;
+        `Pitch on target: ${r.pitch == null ? "–" : Math.round(r.pitch) + "%"} · Steadiness: ${r.tone == null ? "–" : Math.round(r.tone) + "%"}${vib}. Saved to your profile.`;
       $("coach-btn").onclick = () => Vox.coach(window.VOX_URLS.coach.replace("/0/", `/${r.id}/`), $("coach"), $("coach-btn"));
     } catch (err) {
       $("sum-text").textContent = "Could not save: " + err.message;

@@ -7,8 +7,14 @@
 {% endcomment %}
 {% block title %}{% if score %}Record a part{% else %}Studio{% endif %}{% endblock %}
 {% block content %}
-<h1 class="vx-page-title">{% if score %}Record a part for “{{ score.title }}”{% else %}Studio: record a melody{% endif %}</h1>
-<p class="vx-sub">Sing along to the metronome click. VoxScore turns it into sheet music when you stop.</p>
+{% if score %}
+  <nav class="vx-crumbs" aria-label="Breadcrumb"><a href="{% url 'arrangements' %}">Arrangements</a><span aria-hidden="true">›</span><a href="{{ score.get_absolute_url }}">{{ score.title }}</a><span aria-hidden="true">›</span><span>Record a part</span></nav>
+  <h1 class="vx-page-title">Record a part</h1>
+{% else %}
+  <h1 class="vx-page-title">Studio</h1>
+  {% include "voxscore/_studio_tabs.html" %}
+{% endif %}
+<p class="vx-sub">Press <strong>REC</strong>, sing along to the click, and press it again to stop. Your sheet music opens straight away and is saved to <a href="{% url 'arrangements' %}">Arrangements</a>.</p>
 
 <div class="row g-4">
   <aside class="col-lg-3">
@@ -42,13 +48,19 @@
       </select>
       <div class="small vx-sub mb-3">Breathing usually cuts a note short. VoxScore holds the note through it unless you choose rests.</div>
       <label class="form-check"><input class="form-check-input" type="checkbox" id="count-in" checked> 1-bar count-in</label>
+      <div class="mt-3 pt-3 border-top">
+        {% include "voxscore/_calibrate.html" %}
+        <div class="small vx-sub mt-2 mb-3">Measures your speaker and mic delay so on-time singing is scored as on time.</div>
+        {% include "voxscore/_pitchcal.html" %}
+        <div class="small vx-sub mt-2">{% if profile.pitch_calibrated %}{{ profile.pitch_summary }} VoxScore allows for it in your sheet music.{% else %}Teaches VoxScore whether you tend to sing sharp or flat, so it writes the notes you meant.{% endif %}</div>
+      </div>
     </form>
   </aside>
 
   <div class="col-lg-9">
     <div class="vx-card text-center">
       <button class="vx-record-btn" type="button" id="record" aria-pressed="false" aria-label="Record">
-        <span class="vx-rec-band"><span class="vx-rec-dot"></span>Rec</span>
+        <span class="vx-rec-band"><span class="vx-rec-dot"></span><span class="vx-rec-off">Rec</span><span class="vx-rec-on">Stop</span></span>
       </button><br>
       <span class="vx-onair" aria-hidden="true">ON AIR</span>
       <div class="fw-semibold mt-3" id="status" aria-live="polite">Ready</div>
@@ -69,9 +81,14 @@
 </div>
 {{ abc_parts|json_script:"abc-parts" }}
 {{ record_data|json_script:"score-data" }}
+{% include "voxscore/_calibrate.html" with dialog=True %}
+{% include "voxscore/_pitchcal.html" with dialog=True %}
 {% endblock %}
 {% block extra_js %}
 <script src="https://cdn.jsdelivr.net/npm/abcjs@6.4.4/dist/abcjs-basic-min.js"></script>
 <script>window.VOX_URLS = { transcribe: "{% url 'studio-transcribe' %}" };</script>
 <script src="{% static 'js/recorder.js' %}"></script>
+<script src="{% static 'js/calibrate-core.js' %}"></script>
+<script src="{% static 'js/calibrate.js' %}"></script>
+<script src="{% static 'js/pitchcal.js' %}"></script>
 {% endblock %}

@@ -1,8 +1,11 @@
 /*
   VoxScore shared browser audio (window.Vox), used by every interactive screen.
 
-    Vox.PitchDetector   microphone -> {t, f, rms} about 30 times a second (autocorrelation)
+    Vox.Capture         raw microphone blocks stamped with the audio clock (AudioWorklet)
+    Vox.PitchDetector   microphone -> {t, f, a} about 60 times a second (McLeod Pitch Method)
     Vox.Metronome       click track with an accented beat 1 and a beat callback
+    Vox.latency         this device's measured round-trip audio delay (see calibrate.js)
+    Vox.analyzeTone()   steadiness + vibrato of a held note (mirrors music.tone_report)
     Vox.Drone           a sustained tanpura-like drone on any note
     Vox.playNote()      one piano note; Vox.playNotes() plays a list of {midi, start, dur}
     Vox.piano           the sampled grand piano behind both (static/audio/piano/, FatBoy samples)
@@ -40,52 +43,183 @@
   const CLARITY_MIN = 0.7;
 
   /*
-    Autocorrelation pitch detection (the "ACF2+" method).
-    Returns {f, rms, clarity}: f in Hz (0 = silence or noise), rms = loudness, clarity = how
-    periodic the frame is (normalised autocorrelation at the detected period).
+    FFT (in place, radix 2) used by the pitch detector to compute autocorrelation quickly.
   */
+  function fft(re, im) {
+    const n = re.length;
+    for (let i = 1, j = 0; i < n; i++) {
+      let bit = n >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+    }
+    for (let len = 2; len <= n; len <<= 1) {
+      const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
+      for (let i = 0; i < n; i += len) {
+        let cr = 1, ci = 0;
+        for (let k = 0; k < len / 2; k++) {
+          const a = i + k, b = a + len / 2;
+          const xr = re[b] * cr - im[b] * ci, xi = re[b] * ci + im[b] * cr;
+          re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
+          const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
+        }
+      }
+    }
+  }
+  const scratch = new Map();   // FFT size -> reusable arrays, so frames allocate nothing
+  function work(n) {
+    if (!scratch.has(n)) scratch.set(n, { re: new Float64Array(n), im: new Float64Array(n), nsdf: new Float64Array(n) });
+    return scratch.get(n);
+  }
+
+  /*
+    Pitch detection with the McLeod Pitch Method (McLeod & Wyvill 2005), as used by most
+    modern tuners. It computes the normalised square difference function (NSDF) of the window:
+    1 at a lag where the wave repeats perfectly, near 0 for noise. The first strong peak gives
+    the period, which avoids the octave errors that plain autocorrelation makes, and the peak's
+    height is the frame's "clarity", so the clarity gate below works exactly as before.
+    Returns {f, rms, clarity}: f in Hz (0 = silence or noise).
+  */
+  const MPM_K = 0.9;   // a peak this close to the highest one wins, so we take the TRUE period
   function detectPitch(buf, sampleRate, clarityMin = CLARITY_MIN) {
-    let size = buf.length, rms = 0;
-    for (let i = 0; i < size; i++) rms += buf[i] * buf[i];
-    rms = Math.sqrt(rms / size);
+    const W = buf.length;
+    let energy = 0;
+    for (let i = 0; i < W; i++) energy += buf[i] * buf[i];
+    const rms = Math.sqrt(energy / W);
     if (rms < 0.012) return { f: 0, rms, clarity: 0 };
 
-    // Trim the quiet edges so the correlation sees whole cycles.
-    let r1 = 0, r2 = size - 1;
-    const thres = 0.2;
-    for (let i = 0; i < size / 2; i++) if (Math.abs(buf[i]) < thres) { r1 = i; break; }
-    for (let i = 1; i < size / 2; i++) if (Math.abs(buf[size - i]) < thres) { r2 = size - i; break; }
-    buf = buf.slice(r1, r2);
-    size = buf.length;
+    const minLag = Math.max(2, Math.floor(sampleRate / 1400));
+    const maxLag = Math.min(Math.floor(W / 2), Math.ceil(sampleRate / 60));
+    let N = 1;
+    while (N < 2 * W) N <<= 1;
+    const { re, im, nsdf } = work(N);
+    re.fill(0); im.fill(0);
+    for (let i = 0; i < W; i++) re[i] = buf[i];
+    fft(re, im);
+    for (let k = 0; k < N; k++) { re[k] = re[k] * re[k] + im[k] * im[k]; im[k] = 0; }
+    fft(re, im);   // the power spectrum is real and even, so a forward FFT = N x autocorrelation
 
-    const c = new Float32Array(size);
-    for (let i = 0; i < size; i++)
-      for (let j = 0; j < size - i; j++) c[i] += buf[j] * buf[j + i];
+    // NSDF(tau) = 2 r(tau) / m(tau), with m(tau) the energy of the two overlapping parts.
+    let m = 2 * energy;
+    for (let tau = 0; tau <= maxLag + 1; tau++) {
+      if (tau > 0) m -= buf[tau - 1] * buf[tau - 1] + buf[W - tau] * buf[W - tau];
+      nsdf[tau] = m > 1e-12 ? (2 * re[tau] / N) / m : 0;
+    }
 
-    let d = 0;
-    while (d < size - 1 && c[d] > c[d + 1]) d++;
-    let maxval = -1, maxpos = -1;
-    for (let i = d; i < size; i++) if (c[i] > maxval) { maxval = c[i]; maxpos = i; }
-    if (maxpos <= 0) return { f: 0, rms, clarity: 0 };
+    // Key maxima: the highest point of each positive lobe after the first zero crossing.
+    const peaks = [];
+    let tau = 1;
+    while (tau < maxLag && nsdf[tau] > 0) tau++;
+    while (tau < maxLag) {
+      while (tau < maxLag && nsdf[tau] <= 0) tau++;
+      let best = -1, bestTau = -1;
+      while (tau < maxLag && nsdf[tau] > 0) {
+        if (nsdf[tau] > best) { best = nsdf[tau]; bestTau = tau; }
+        tau++;
+      }
+      if (bestTau >= minLag) peaks.push(bestTau);
+    }
+    if (!peaks.length) return { f: 0, rms, clarity: 0 };
+    const top = Math.max(...peaks.map((p) => nsdf[p]));
+    const pick = peaks.find((p) => nsdf[p] >= MPM_K * top);
 
-    // Clarity: the correlation at the period, normalised by the energy of the two overlapping
-    // windows, so it is 1 for a perfectly repeating wave whatever its loudness or period.
-    let energy = 0;
-    for (let j = 0; j < size - maxpos; j++) energy += buf[j] * buf[j] + buf[j + maxpos] * buf[j + maxpos];
-    const clarity = energy > 0 ? (2 * c[maxpos]) / energy : 0;
-
-    let t0 = maxpos;
     // Parabolic interpolation for sub-sample accuracy.
-    const x1 = c[t0 - 1] || 0, x2 = c[t0], x3 = c[t0 + 1] || 0;
-    const a = (x1 + x3 - 2 * x2) / 2, b = (x3 - x1) / 2;
-    if (a) t0 = t0 - b / (2 * a);
-    const f = sampleRate / t0;
+    const a = nsdf[pick - 1], b = nsdf[pick], c = nsdf[pick + 1];
+    const den = a - 2 * b + c;
+    const shift = den ? 0.5 * (a - c) / den : 0;
+    const period = pick + shift;
+    const clarity = Math.min(1, den ? b - 0.25 * (a - c) * shift : b);
+    const f = sampleRate / period;
     const voiced = f >= 60 && f <= 1400 && clarity >= clarityMin;
     return { f: voiced ? f : 0, rms, clarity };
   }
 
+  /*
+    Microphone capture. Prefers an AudioWorklet (static/js/pitch-worklet.js), which hands over
+    blocks of samples stamped with the audio clock; falls back to an AnalyserNode polled by a
+    timer on browsers without worklets. Either way onBlock(window, audioTime) receives the
+    latest `win` samples and the audio-clock time (seconds) of the window's centre.
+    Echo cancellation, noise suppression and auto gain are switched off: they bend pitch and
+    loudness, and they would also hide the click the latency calibration listens for.
+  */
+  const workletReady = new WeakMap();
+  function loadWorklet(ac) {
+    if (!workletReady.has(ac)) {
+      workletReady.set(ac, ac.audioWorklet.addModule((window.VOX_STATIC || "/static/") + "js/pitch-worklet.js"));
+    }
+    return workletReady.get(ac);
+  }
+
+  class Capture {
+    constructor(onBlock, hopMs = 16) { this.onBlock = onBlock; this.hopMs = hopMs; this.running = false; }
+    async start() {
+      const ac = audioContext();
+      this.stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      });
+      const sr = ac.sampleRate;
+      let win = 1;
+      while (win < sr * 0.0425) win <<= 1;          // ~43 ms: two periods of the lowest note
+      this.win = win;
+      this.sampleRate = sr;
+      this.hop = Math.round(sr * this.hopMs / 1000);
+      this.ring = new Float32Array(win);
+      this.filled = 0;
+      this.source = ac.createMediaStreamSource(this.stream);
+      this.running = true;
+      if (ac.audioWorklet && window.AudioWorkletNode) {
+        try {
+          await loadWorklet(ac);
+          this.node = new AudioWorkletNode(ac, "vox-capture", {
+            numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
+            processorOptions: { hop: this.hop },
+          });
+          this.mute = ac.createGain();
+          this.mute.gain.value = 0;                 // keeps the node running, makes no sound
+          this.source.connect(this.node).connect(this.mute).connect(ac.destination);
+          this.node.port.onmessage = (e) => this._block(e.data.start, e.data.data);
+          this.mode = "worklet";
+          return this;
+        } catch (err) { /* fall back below */ }
+      }
+      this.analyser = ac.createAnalyser();
+      this.analyser.fftSize = win;
+      this.source.connect(this.analyser);
+      this.mode = "analyser";
+      this.timer = setInterval(() => {
+        this.analyser.getFloatTimeDomainData(this.ring);
+        this.onBlock(this.ring, ac.currentTime - (win / 2) / sr);
+      }, this.hopMs);
+      return this;
+    }
+    _block(start, data) {
+      if (!this.running) return;
+      const win = this.win, n = data.length;
+      this.ring.copyWithin(0, n);
+      this.ring.set(data, win - n);
+      this.filled = Math.min(win, this.filled + n);
+      if (this.onRaw) this.onRaw(data, start / this.sampleRate);
+      if (this.filled < win) return;
+      this.onBlock(this.ring, (start + n - win / 2) / this.sampleRate);
+    }
+    stop() {
+      this.running = false;
+      clearInterval(this.timer);
+      try { if (this.node) { this.node.port.onmessage = null; this.node.disconnect(); } } catch (e) { /* gone */ }
+      try { if (this.source) this.source.disconnect(); } catch (e) { /* gone */ }
+      if (this.stream) this.stream.getTracks().forEach((tr) => tr.stop());
+    }
+  }
+
+  /*
+    Pitch frames for the whole app. onFrame receives {t, f, a, rms, clarity, ta}:
+      t   seconds since this.t0 on the AUDIO clock (the same clock the metronome schedules on)
+      f   Hz, 0 for silence or noise;   a = loudness (rms), lets the server hear a re-sung note
+      ta  the raw audio-clock time, for code that lines frames up with scheduled sounds
+    t0 starts at the moment start() is called; resetClock() or setting t0 moves it.
+  */
   class PitchDetector {
-    constructor(onFrame, intervalMs = 33, clarityMin = CLARITY_MIN) {
+    constructor(onFrame, intervalMs = 16, clarityMin = CLARITY_MIN) {
       this.onFrame = onFrame;
       this.clarityMin = clarityMin;
       this.intervalMs = intervalMs;
@@ -93,43 +227,140 @@
     }
     async start() {
       const ac = audioContext();
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-      });
-      const source = ac.createMediaStreamSource(this.stream);
-      this.analyser = ac.createAnalyser();
-      this.analyser.fftSize = 2048;
-      source.connect(this.analyser);
-      this.buf = new Float32Array(this.analyser.fftSize);
-      this.t0 = performance.now();
-      this.running = true;
-      this.timer = setInterval(() => {
-        this.analyser.getFloatTimeDomainData(this.buf);
-        const { f, rms, clarity } = detectPitch(this.buf, ac.sampleRate, this.clarityMin);
-        const t = (performance.now() - this.t0) / 1000;
-        // a = loudness, sent to the server so it can hear a repeated note being re-sung.
+      this.capture = new Capture((buf, ta) => {
+        const { f, rms, clarity } = detectPitch(buf, this.capture.sampleRate, this.clarityMin);
+        const t = ta - this.t0;
         this.onFrame({ t: Math.round(t * 1000) / 1000, f: Math.round(f * 10) / 10,
-                       a: Math.round(rms * 1000) / 1000, rms, clarity });
+                       a: Math.round(rms * 1000) / 1000, rms, clarity, ta });
       }, this.intervalMs);
+      this.t0 = ac.currentTime;
+      await this.capture.start();
+      this.running = true;
+      return this;
     }
-    resetClock() { this.t0 = performance.now(); }
+    get mode() { return this.capture ? this.capture.mode : null; }
+    now() { return audioContext().currentTime - this.t0; }
+    resetClock() { this.t0 = audioContext().currentTime; }
     stop() {
       this.running = false;
-      clearInterval(this.timer);
-      if (this.stream) this.stream.getTracks().forEach((tr) => tr.stop());
+      if (this.capture) this.capture.stop();
     }
   }
 
-  function click(time, accent) {
+  /*
+    This device's measured audio round trip (speaker -> ear/mic -> app), in ms, saved by the
+    timing calibration (static/js/calibrate.js). Studio takes subtract it before transcription so
+    on-time singing is scored as on time. Stored per browser, because it depends on the hardware.
+  */
+  const LATENCY_KEY = "vx-latency";
+  const latency = {
+    get() {
+      try {
+        const v = JSON.parse(localStorage.getItem(LATENCY_KEY));
+        return v && Number.isFinite(v.ms) ? v : null;
+      } catch (e) { return null; }
+    },
+    ms() { const v = latency.get(); return v ? v.ms : 0; },
+    set(ms, method, spread) {
+      const v = { ms: Math.round(ms), method, spread: Math.round(spread || 0), at: new Date().toISOString() };
+      try { localStorage.setItem(LATENCY_KEY, JSON.stringify(v)); } catch (e) { /* private mode */ }
+      document.dispatchEvent(new CustomEvent("vx-latency", { detail: v }));
+      return v;
+    },
+    clear() {
+      try { localStorage.removeItem(LATENCY_KEY); } catch (e) { /* private mode */ }
+      document.dispatchEvent(new CustomEvent("vx-latency", { detail: null }));
+    },
+  };
+
+  /*
+    Tone of ONE held note from its pitch in cents, sampled every dt seconds. The same method as
+    music.tone_report() on the server, so live bars and saved scores agree:
+      * the first 80 ms (the scoop into the note) and last 50 ms (the release) are skipped;
+      * vibrato is a regular 4-8 Hz wave: found by autocorrelation of the pitch after a slow
+        trend is removed, then measured (rate in Hz, extent = +/- cents, regularity 0-1);
+      * steadiness then ignores the vibrato wave itself and scores only the slow drift plus any
+        irregular wobble, so good vibrato is no longer marked down as "wobbly".
+    Returns null for notes shorter than 0.35 s.
+  */
+  function movingAverage(x, w) {
+    const out = new Array(x.length), h = Math.floor(w / 2);
+    for (let i = 0; i < x.length; i++) {
+      let s = 0, n = 0;
+      for (let j = Math.max(0, i - h); j <= Math.min(x.length - 1, i + h); j++) { s += x[j]; n++; }
+      out[i] = s / n;
+    }
+    return out;
+  }
+  const mean = (x) => x.reduce((a, b) => a + b, 0) / x.length;
+  const sd = (x) => { const m = mean(x); return Math.sqrt(mean(x.map((v) => (v - m) ** 2))); };
+  function lagCorr(x, L) {
+    let num = 0, a = 0, b = 0;
+    for (let i = 0; i + L < x.length; i++) { num += x[i] * x[i + L]; a += x[i] * x[i]; b += x[i + L] * x[i + L]; }
+    return a && b ? num / Math.sqrt(a * b) : 0;
+  }
+  function analyzeTone(cents, dt) {
+    if (!cents || cents.length * dt < 0.35) return null;
+    const c = cents.slice(Math.round(0.08 / dt), cents.length - Math.round(0.05 / dt));
+    if (c.length * dt < 0.25) return null;
+    const resid1 = ((tr) => c.map((v, i) => v - tr[i]))(movingAverage(c, Math.max(3, Math.round(0.4 / dt))));
+    const lo = Math.max(2, Math.floor(1 / (8 * dt))), hi = Math.ceil(1 / (4 * dt));
+    let bestR = -1, bestL = 0;
+    for (let L = lo; L <= hi && L < c.length - 2; L++) {
+      const r = lagCorr(resid1, L);
+      if (r > bestR) { bestR = r; bestL = L; }
+    }
+    let vibrato = null, wobble = sd(c);
+    if (bestL && bestR >= 0.45 && sd(resid1) >= 6 && c.length * dt >= 2 * bestL * dt) {
+      const r0 = lagCorr(resid1, bestL - 1), r2 = lagCorr(resid1, bestL + 1);
+      const den = r0 - 2 * bestR + r2, lag = bestL + (den ? 0.5 * (r0 - r2) / den : 0);
+      // Averaging over exactly one vibrato cycle cancels the wave and leaves the drift.
+      const w = Math.max(1, Math.round(lag)), h = Math.floor(w / 2);
+      const trend = movingAverage(c, w).slice(h, c.length - h);
+      const resid = c.slice(h, c.length - h).map((v, i) => v - trend[i]);
+      const rmsResid = Math.sqrt(mean(resid.map((v) => v * v)));
+      vibrato = { rate: 1 / (lag * dt), extent: rmsResid * Math.SQRT2, regularity: Math.min(1, bestR) };
+      wobble = Math.sqrt(sd(trend) ** 2 + ((1 - vibrato.regularity) * rmsResid) ** 2);
+    }
+    return { steadiness: Math.max(0, Math.min(100, 100 - wobble * 2.5)), vibrato };
+  }
+
+  /*
+    The click: a short woodblock-like "tock" (a pitched knock that drops slightly, plus a tiny
+    burst of filtered noise for the attack). The sharp attack is easy to hear in a mix and easy
+    for the timing calibration to find in the microphone signal. Beat 1 is higher and louder.
+  */
+  let noiseBuf = null;
+  function noise(ac) {
+    if (!noiseBuf || noiseBuf.sampleRate !== ac.sampleRate) {
+      noiseBuf = ac.createBuffer(1, Math.round(ac.sampleRate * 0.02), ac.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+    }
+    return noiseBuf;
+  }
+  function click(time, accent, level = 1) {
     const ac = audioContext();
     const osc = ac.createOscillator(), gain = ac.createGain();
-    osc.frequency.value = accent ? 1500 : 1000;
+    const f = accent ? 1568 : 1175;                       // G6 / D6: a fifth apart, always in tune
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(f, time);
+    osc.frequency.exponentialRampToValueAtTime(f * 0.82, time + 0.04);
+    const peak = (accent ? 0.55 : 0.36) * level;
     gain.gain.setValueAtTime(0.0001, time);
-    gain.gain.exponentialRampToValueAtTime(accent ? 0.5 : 0.3, time + 0.002);
-    gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.06);
+    gain.gain.exponentialRampToValueAtTime(peak, time + 0.0015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.07);
     osc.connect(gain).connect(ac.destination);
     osc.start(time);
-    osc.stop(time + 0.07);
+    osc.stop(time + 0.08);
+    const n = ac.createBufferSource(), hp = ac.createBiquadFilter(), ng = ac.createGain();
+    n.buffer = noise(ac);
+    hp.type = "highpass"; hp.frequency.value = 2500;
+    ng.gain.setValueAtTime(0.25 * level * (accent ? 1 : 0.7), time);
+    ng.gain.exponentialRampToValueAtTime(0.0001, time + 0.012);
+    n.connect(hp).connect(ng).connect(ac.destination);
+    n.start(time);
+    n.stop(time + 0.02);
   }
 
   class Metronome {
@@ -141,12 +372,13 @@
       this.running = true;
       this.beat = 0;
       this.next = ac.currentTime + 0.1;
+      this.startTime = this.next;        // audio-clock time of the first click
       this.timer = setInterval(() => {
         while (this.next < ac.currentTime + 0.12) {
           const beat = this.beat, when = this.next;
           click(when, beat % this.beatsPerBar === 0);
           const delay = Math.max(0, (when - ac.currentTime) * 1000);
-          if (this.onBeat) setTimeout(() => this.running && this.onBeat(beat), delay);
+          if (this.onBeat) setTimeout(() => this.running && this.onBeat(beat, when), delay);
           this.beat++;
           this.next += 60 / this.bpm;
         }
@@ -270,19 +502,24 @@
     loadKey(midi).then(() => strike(midi, durSec, Math.max(t, ac.currentTime + 0.01), volume));
   }
 
-  /* Play [{midi, start, dur}] (beats). Loads the keys it needs first. Returns a stop() function. */
-  function playNotes(notes, bpm, onNote) {
+  /*
+    Play [{midi, start, dur}] (beats). Loads the keys it needs first. Returns a stop() function.
+    `at` (optional) = the audio-clock time of beat 0, so backing parts can start exactly on a
+    click; otherwise playback starts 0.1 s from now.
+  */
+  function playNotes(notes, bpm, onNote, at) {
     const ac = audioContext(), spb = 60 / bpm, timers = [];
     let cancelled = false;
     loadKeys(notes.map((n) => n.midi)).then(() => {
       if (cancelled) return;
-      const t0 = ac.currentTime + 0.1;
+      const t0 = at && at > ac.currentTime + 0.005 ? at : ac.currentTime + 0.1;
+      const lead = t0 - ac.currentTime;
       notes.forEach((n, i) => {
         strike(n.midi, Math.max(0.08, n.dur * spb * 0.95), t0 + n.start * spb, 0.25);
-        if (onNote) timers.push(setTimeout(() => onNote(i, n), (0.1 + n.start * spb) * 1000));
+        if (onNote) timers.push(setTimeout(() => onNote(i, n), (lead + n.start * spb) * 1000));
       });
       const end = notes.reduce((m, n) => Math.max(m, n.start + n.dur), 0);
-      if (onNote) timers.push(setTimeout(() => onNote(-1, null), (0.1 + end * spb) * 1000));
+      if (onNote) timers.push(setTimeout(() => onNote(-1, null), (lead + end * spb) * 1000));
     });
     return () => {
       cancelled = true;
@@ -310,42 +547,75 @@
     return el ? JSON.parse(el.textContent) : null;
   }
 
-  /* Live feedback numbers shared by the tuner and warmups (the server recomputes the saved ones). */
+  /*
+    Live feedback numbers shared by the tuner and warmups (the server recomputes the saved ones).
+    Times are on the audio clock (frame.ta and the metronome's scheduled beat times), minus the
+    calibrated latency, so the rhythm bar is not fooled by speaker or Bluetooth delay.
+  */
   class LiveStats {
-    constructor() { this.cents = []; this.onsets = []; this.lastVoiced = false; this.beatTimes = []; }
+    constructor() { this.cents = []; this.onsets = []; this.beatTimes = []; this.held = []; this.lastVoiced = false; }
     addFrame(fr, targetMidi) {
-      if (!fr.f) { this.lastVoiced = false; return; }
+      if (!fr.f) { this.lastVoiced = false; this.held = []; return; }
       const m = freqToMidi(fr.f);
       const ref = targetMidi != null ? targetMidi : Math.round(m);
       this.cents.push((m - ref) * 100);
-      if (this.cents.length > 90) this.cents.shift();
-      if (!this.lastVoiced) this.onsets.push(performance.now());
+      if (this.cents.length > 180) this.cents.shift();
+      // The current held note, for tone: restart when the pitch moves to another note.
+      const mc = m * 100;
+      if (this.held.length) {
+        const recent = this.held.slice(-8).map((h) => h.c).sort((a, b) => a - b);
+        if (Math.abs(mc - recent[Math.floor(recent.length / 2)]) > 80) this.held = [];
+      }
+      this.held.push({ c: mc, t: fr.ta != null ? fr.ta : fr.t });
+      if (this.held.length > 150) this.held.shift();
+      const t = (fr.ta != null ? fr.ta : performance.now() / 1000) - latency.ms() / 1000;
+      if (!this.lastVoiced) this.onsets.push(t);
+      if (this.onsets.length > 32) this.onsets.shift();
       this.lastVoiced = true;
     }
-    addBeat() { this.beatTimes.push(performance.now()); if (this.beatTimes.length > 64) this.beatTimes.shift(); }
+    addBeat(when) {
+      this.beatTimes.push(when != null ? when : audioContext().currentTime);
+      if (this.beatTimes.length > 64) this.beatTimes.shift();
+    }
     pitch() {
-      if (this.cents.length < 5) return null;
+      if (this.cents.length < 8) return null;
       return Math.round(100 * this.cents.filter((c) => Math.abs(c) <= 25).length / this.cents.length);
     }
-    tone() {
-      const recent = this.cents.slice(-12);
-      if (recent.length < 6) return null;
-      const mean = recent.reduce((a, b) => a + b, 0) / recent.length;
-      const sd = Math.sqrt(recent.reduce((a, b) => a + (b - mean) ** 2, 0) / recent.length);
-      return Math.max(0, Math.round(100 - sd * 2.5));
+    toneDetail() {
+      const h = this.held.slice(-90);                       // up to ~1.5 s of the held note
+      if (h.length < 6) return null;
+      const dt = (h[h.length - 1].t - h[0].t) / (h.length - 1);
+      return dt > 0 ? analyzeTone(h.map((x) => x.c), dt) : null;
     }
-    rhythm(bpm) {
+    tone() { const d = this.toneDetail(); return d ? Math.round(d.steadiness) : null; }
+    /* Timing of recent note starts against the nearest eighth note of the click. */
+    rhythmDetail(bpm) {
       if (this.beatTimes.length < 2 || !this.onsets.length) return null;
-      const half = 60000 / bpm / 4;  // half an eighth note, in ms
-      const scores = this.onsets.slice(-12).map((t) => {
-        const off = Math.min(...this.beatTimes.map((b) => {
-          const d = Math.abs(t - b) % (60000 / bpm / 2);
-          return Math.min(d, 60000 / bpm / 2 - d);
-        }));
-        return Math.max(0, 1 - off / half);
+      const grid = 60 / bpm / 2, b0 = this.beatTimes[0];
+      const offs = this.onsets.slice(-12).filter((t) => t >= b0 - grid).map((t) => {
+        const k = Math.round((t - b0) / grid);
+        return (t - (b0 + k * grid)) * 1000;                // ms, + = late
       });
-      return Math.round(100 * scores.reduce((a, b) => a + b, 0) / scores.length);
+      if (!offs.length) return null;
+      const avg = mean(offs);
+      return { ms: Math.round(avg), spread: Math.round(sd(offs)),
+               score: Math.round(100 * mean(offs.map((o) => Math.max(0, 1 - Math.max(0, Math.abs(o) - 50) / 150)))) };
     }
+    rhythm(bpm) { const d = this.rhythmDetail(bpm); return d ? d.score : null; }
+  }
+
+  /* Plain-English labels shared by every screen, so feedback always reads the same way. */
+  function toneLabel(d) {
+    const s = Math.round(d.steadiness);
+    const word = s >= 80 ? "Steady" : s >= 60 ? "Mostly steady" : "Wobbly";
+    return d.vibrato
+      ? `${word} · vibrato ${d.vibrato.rate.toFixed(1)} Hz, ±${Math.round(d.vibrato.extent)}¢`
+      : `${word} (${s}%)`;
+  }
+  function timingLabel(ms) {
+    if (ms == null) return "";
+    if (Math.abs(ms) <= 25) return "On the beat";
+    return `${Math.abs(ms)} ms ${ms > 0 ? "late" : "early"}`;
   }
 
   function setBar(name, value, label) {
@@ -378,8 +648,9 @@
 
   window.Vox = {
     NOTE_NAMES, CLARITY_MIN, audioContext, freqToMidi, midiToFreq, midiToName, detectPitch,
-    PitchDetector, Metronome, Drone, playNote, playNotes, postJSON, readJSON,
+    Capture, PitchDetector, Metronome, Drone, click, latency, analyzeTone, fft,
+    playNote, playNotes, postJSON, readJSON,
     piano: { load: loadKeys, loaded: (m) => !!buffers.get(m) },
-    LiveStats, setBar, coach,
+    LiveStats, setBar, coach, toneLabel, timingLabel,
   };
 })();

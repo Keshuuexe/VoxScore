@@ -118,10 +118,46 @@ def _catalog_item(match):
             "confidence": match.get("confidence"), "label": match.get("label", ""), "via": "melody"}
 
 
+def _white_key_shift(notes):
+    """
+    Semitones that move the melody onto the white keys (C major / A minor): pick the 7-note scale
+    covering most of the singing, breaking ties with the Krumhansl key profiles, since a short
+    tune (F G A C) fits several scales equally well. Returns (shift, original key name).
+    """
+    weight = [0.0] * 12
+    for n in notes:
+        weight[int(round(n["midi"])) % 12] += float(n["dur"])
+    best = None
+    for tonic in range(12):
+        cov = sum(weight[(tonic + st) % 12] for st in (0, 2, 4, 5, 7, 9, 11))
+        rot = weight[tonic:] + weight[:tonic]
+        fit = max(music._correlation(rot, music._MAJOR_PROFILE),
+                  music._correlation(rot[9:] + rot[:9], music._MINOR_PROFILE))
+        cand = (round(cov, 6), fit, tonic)
+        if best is None or cand > best:
+            best = cand
+    tonic = best[2]
+    rot = weight[tonic:] + weight[:tonic]
+    minor = music._correlation(rot[9:] + rot[:9], music._MINOR_PROFILE) > music._correlation(rot, music._MAJOR_PROFILE)
+    key = (f"{music.key_tonic_name((tonic + 9) % 12, 'minor')} minor" if minor
+           else f"{music.key_tonic_name(tonic, 'major')} major")
+    shift = -tonic if tonic <= 6 else 12 - tonic
+    return shift, key, minor
+
+
 def _describe(notes):
-    names = ", ".join(f"{music.midi_to_name(n['midi'])} ({n['dur']:g})" for n in notes[:24])
+    """
+    The melody for the AI, written the way it is easiest to recognise: moved onto the white keys
+    (C major or A minor) so the singer's own key doesn't matter, plus the semitone steps and the
+    up/down shape (Parsons code: U up, D down, R repeat), the classic key-free description.
+    """
+    shift, key, minor = _white_key_shift(notes)
+    names = ", ".join(f"{music.midi_to_name(n['midi'] + shift)} ({n['dur']:g})" for n in notes[:24])
     steps = [round(b["midi"] - a["midi"]) for a, b in zip(notes, notes[1:])][:23]
-    return names, ", ".join(f"{s:+d}" for s in steps)
+    contour = "".join("U" if s > 0 else "D" if s < 0 else "R" for s in steps)
+    target = "A minor" if minor else "C major"
+    return (f"{names} (sung in {key}, written here in {target})",
+            f"{', '.join(f'{s:+d}' for s in steps)}; shape {contour}")
 
 
 def identify(notes):

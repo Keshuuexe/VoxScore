@@ -436,3 +436,279 @@ a.vx-chip { border-radius: 12px; }
 .vx-song-audio { height: 36px; max-width: 240px; }
 .vx-listening::before { content: "\266A"; font-family: var(--vx-music); display: inline-block; margin-right: .4rem; animation: vx-mic-bob .5s ease-in-out infinite alternate; }
 .vx-cover-compare { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; padding-top: .9rem; border-top: 1px solid var(--vx-line); }
+
+/* ---- Timing calibration (static/js/calibrate.js, _calibrate.html) ------------------- */
+/* The chip: an amp's power LED. Unlit = not calibrated; lit = this device is calibrated.    */
+.vx-cal-chip { display: inline-flex; align-items: center; gap: .55rem; min-height: 38px; padding: .3rem .9rem .3rem .7rem;
+  border-radius: 999px; border: 1.5px solid #3A3A3A; background: var(--vx-chrome-soft); color: var(--vx-ink);
+  font-weight: 700; font-size: .9rem; box-shadow: inset 0 1px 0 #fff, 0 3px 0 #000; cursor: pointer;
+  transition: transform .12s ease, box-shadow .12s ease; }
+.vx-cal-chip:hover { transform: translateY(-1px); }
+.vx-toolkit .vx-cal-chip { width: 100%; justify-content: center; }
+.vx-cal-chip:active { transform: translateY(2px); box-shadow: inset 0 1px 0 #fff, 0 1px 0 #000; }
+.vx-cal-chip:focus-visible { outline: 3px solid var(--vx-ink); outline-offset: 2px; }
+.vx-cal-chip-led { width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #777, #222 70%);
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.7), 0 0 0 1.5px #111; }
+.vx-cal-chip.is-set .vx-cal-chip-led { background: radial-gradient(circle at 35% 30%, #FFFFFF, #CFCFCF 45%, #8A8A8A 75%);
+  box-shadow: 0 0 0 1.5px #111, 0 0 8px 2px rgba(255,255,255,.9), 0 0 2px rgba(0,0,0,.5); }
+
+/* The dialog: a sheet of paper under a gloss-black header, like the top bar. */
+.vx-dialog { border: 0; padding: 0; width: min(460px, calc(100vw - 2rem)); border-radius: 18px; background: var(--vx-card);
+  box-shadow: 0 0 0 1.5px var(--vx-ink), 0 30px 60px -20px rgba(0,0,0,.7); overflow: hidden; }
+.vx-dialog::backdrop { background: rgba(10,10,10,.55); backdrop-filter: blur(3px); }
+.vx-dialog[open] { animation: vx-dialog-in .22s cubic-bezier(.2,.9,.3,1.2); }
+@keyframes vx-dialog-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+.vx-dialog-head { background: var(--vx-brushed), var(--vx-gloss); color: #fff; padding: 1rem 1.4rem .9rem; position: relative; }
+.vx-dialog-head::after { content: ""; position: absolute; left: 0; right: 0; bottom: -4px; height: 4px; background: var(--vx-chrome); }
+.vx-dialog-head h2 { font-family: var(--vx-display); font-weight: 800; }
+.vx-dialog-body { padding: 1.4rem; }
+
+/* Ten LEDs on a black panel: grey = waiting, white ring = click played, lit = heard. */
+.vx-cal-meter { display: flex; align-items: center; gap: 1rem; padding: .9rem 1rem; border-radius: 14px;
+  background: radial-gradient(ellipse at 50% 140%, #2C2C2C, #080808 70%); box-shadow: 0 0 0 3px #BDBDBD, 0 0 0 4px #333, inset 0 4px 10px rgba(0,0,0,.8); }
+.vx-cal-dots { display: flex; gap: 7px; flex: 1; }
+.vx-cal-dot { width: 15px; height: 15px; border-radius: 50%; background: #2A2A2A; box-shadow: inset 0 1px 2px rgba(0,0,0,.9);
+  transition: background .1s, box-shadow .1s; }
+.vx-cal-dot.is-tick { background: #444; box-shadow: 0 0 0 1.5px #9A9A9A; }
+.vx-cal-dot.is-ok { background: radial-gradient(circle at 35% 30%, #fff, #D8D8D8 50%, #9A9A9A); box-shadow: 0 0 10px 2px rgba(255,255,255,.75); }
+.vx-cal-dot.is-miss { background: #1A1A1A; box-shadow: inset 0 0 0 2px #6A6A6A; }
+.vx-cal-dot.is-miss::after { content: ""; display: block; width: 9px; height: 2px; margin: 6.5px auto 0; background: #8A8A8A; transform: rotate(45deg); }
+.vx-cal-dot.is-lead { width: 9px; height: 9px; margin: 3px; background: #555; }
+.vx-cal-level { height: 4px; margin-top: 10px; border-radius: 2px; background: #1E1E1E; overflow: hidden; }
+.vx-cal-level > div { height: 100%; width: 0; background: var(--vx-chrome); transition: width .06s linear; }
+.vx-cal-status { min-height: 3em; font-size: .95rem; }
+.vx-cal-status[data-tone="good"] { padding-left: .8rem; border-left: 4px solid var(--vx-ink); }
+.vx-cal-status[data-tone="bad"] { padding-left: .8rem; border-left: 4px dashed var(--vx-ink); }
+.vx-btn-note { display: block; font-size: .76rem; font-weight: 600; opacity: .7; letter-spacing: .02em; }
+.vx-cal-manual summary { font-weight: 700; cursor: pointer; }
+.vx-cal-manual output { min-width: 4.5ch; text-align: right; }
+.vx-cal-readout { color: #F2F2F2; font-size: 1.35rem; min-width: 5.5ch; text-align: right; text-shadow: 0 0 8px rgba(255,255,255,.35); }
+.vx-dialog.is-busy .vx-cal-readout { opacity: .45; }
+
+/* ---- Take report (score editor, after recording) ------------------------------------ */
+.vx-take { animation: vx-drop .35s ease-out; }
+.vx-take-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1.5px solid var(--vx-ink); border-radius: 14px; overflow: hidden; }
+.vx-take-tile { padding: 1rem 1.1rem; }
+.vx-take-tile + .vx-take-tile { border-left: 1.5px solid var(--vx-ink); }
+.vx-take-big { font-size: 2rem; font-weight: 500; line-height: 1.1; margin: .25rem 0 .35rem; }
+.vx-take-big small { font-size: 1rem; margin-left: .15rem; color: var(--vx-muted); }
+.vx-take-line { font-size: .92rem; color: var(--vx-muted); }
+.vx-take-line + .vx-take-line { margin-top: .15rem; }
+.vx-take-tip { font-weight: 600; padding-left: .9rem; border-left: 4px solid var(--vx-ink); }
+/* Early | late strip: hatched zone = within 50 ms, band = your spread, needle = your average. */
+.vx-take-strip { position: relative; height: 34px; margin: .3rem 0 .6rem; border-radius: 8px; background: #111;
+  box-shadow: 0 0 0 2px #BDBDBD, 0 0 0 3px #333, inset 0 3px 6px rgba(0,0,0,.8); overflow: hidden; }
+.vx-take-strip .zone { position: absolute; left: calc(50% - 16.67%); width: 33.33%; top: 0; bottom: 0;
+  background: repeating-linear-gradient(45deg, rgba(255,255,255,.14) 0 4px, transparent 4px 8px); border-left: 1px solid #444; border-right: 1px solid #444; }
+.vx-take-strip .band { position: absolute; top: 9px; bottom: 9px; border-radius: 4px; background: rgba(255,255,255,.28); }
+.vx-take-strip .mark { position: absolute; top: 4px; bottom: 4px; width: 6px; margin-left: -3px; border-radius: 3px; background: var(--vx-chrome);
+  box-shadow: 0 0 8px rgba(255,255,255,.7); }
+.vx-take-strip .lab { position: absolute; bottom: 2px; font-size: .62rem; letter-spacing: .12em; text-transform: uppercase; color: #8A8A8A; font-weight: 800; }
+.vx-take-strip .lab.l { left: 6px; } .vx-take-strip .lab.r { right: 6px; }
+
+/* Export menu: format name + where it opens. */
+.vx-export { display: flex; flex-direction: column; line-height: 1.25; padding-top: .45rem; padding-bottom: .45rem; }
+.vx-export span { font-size: .82rem; color: var(--vx-muted); }
+.vx-export:active span, .vx-export:hover span { color: inherit; }
+.dropdown-header { font-size: .72rem; text-transform: uppercase; letter-spacing: .14em; font-weight: 800; }
+
+@media (max-width: 767px) {
+  .vx-take-grid { grid-template-columns: 1fr; }
+  .vx-take-tile + .vx-take-tile { border-left: 0; border-top: 1.5px solid var(--vx-ink); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vx-dialog[open], .vx-take { animation: none; }
+}
+
+/* ======================================================================================
+   Score page (MuseScore-style): transport bar, palette, engraved page, take strip
+   ====================================================================================== */
+.vx-crumbs { display: flex; align-items: center; gap: .5rem; font-size: .9rem; font-weight: 600; color: var(--vx-muted); margin-bottom: .7rem; }
+.vx-crumbs a { color: var(--vx-muted); text-decoration: none; }
+.vx-crumbs a:hover { color: var(--vx-ink); text-decoration: underline; }
+.vx-crumbs span:last-child { color: var(--vx-ink); }
+
+/* The transport bar: the same gloss black and chrome binding as the top bar. */
+.vx-scorebar { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.2rem; padding: .7rem 1rem; border-radius: 16px;
+  background: var(--vx-brushed), linear-gradient(180deg, #262626 0%, #0C0C0C 55%, #050505 100%); color: #EEE;
+  box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgba(255,255,255,.14), 0 14px 26px -16px rgba(0,0,0,.8); position: relative; }
+.vx-scorebar::after { content: ""; position: absolute; left: 16px; right: 16px; bottom: -4px; height: 4px; border-radius: 0 0 4px 4px; background: var(--vx-chrome); }
+.vx-scorebar-meta { display: flex; align-items: center; gap: .6rem; flex: 1 1 280px; min-width: 0; }
+.vx-scorebar-title { flex: 1; min-width: 6rem; background: transparent; border: 1px solid transparent; border-radius: 8px; color: #fff;
+  font-family: var(--vx-display); font-weight: 800; font-size: 1.35rem; padding: .15rem .4rem; }
+.vx-scorebar-title:hover { border-color: #444; }
+.vx-scorebar-title:focus { outline: none; border-color: #BDBDBD; background: rgba(255,255,255,.06); }
+.vx-scorebar-facts { color: #A8A8A8; font-size: .88rem; white-space: nowrap; }
+.vx-scorebar-select { background: #161616; color: #EEE; border: 1px solid #4A4A4A; border-radius: 8px; padding: .3rem .5rem; font-size: .9rem; min-height: 36px; }
+.vx-transport { display: flex; align-items: center; gap: .4rem; }
+.vx-scorebar-actions { display: flex; align-items: center; gap: .4rem; margin-left: auto; }
+.vx-tbtn { width: 40px; height: 40px; border-radius: 50%; display: inline-grid; place-items: center; border: 1.5px solid #6A6A6A;
+  background: radial-gradient(circle at 35% 30%, #4A4A4A, #0A0A0A 70%); color: #E6E6E6; font-size: 1rem; line-height: 1;
+  box-shadow: 0 2px 0 #000; transition: transform .1s ease, border-color .1s; }
+.vx-tbtn:hover:not(:disabled) { border-color: #DDD; color: #fff; }
+.vx-tbtn:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
+.vx-tbtn:disabled { opacity: .35; }
+.vx-tbtn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.vx-tbtn--play { width: 50px; height: 50px; font-size: 1.15rem; background: var(--vx-chrome); color: #0A0A0A; border-color: #111; }
+.vx-tbtn--play .i-pause, .vx-tbtn--play[aria-pressed="true"] .i-play { display: none; }
+.vx-tbtn--play[aria-pressed="true"] .i-pause { display: inline; }
+.vx-lcd { min-width: 8.2rem; text-align: center; padding: .35rem .7rem; border-radius: 8px; background: #050505; color: #F2F2F2;
+  box-shadow: inset 0 2px 5px rgba(0,0,0,.9), 0 0 0 1px #333; font-size: .95rem; text-shadow: 0 0 8px rgba(255,255,255,.3); }
+.vx-speed { min-width: 4.6rem; }
+
+/* This take: one slim strip of three readouts. */
+.vx-takebar { position: relative; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .5rem 1.4rem;
+  margin-top: 1rem; padding: .8rem 3rem .8rem 1.1rem; background: var(--vx-card); border: 1.5px solid var(--vx-ink); border-radius: 14px;
+  box-shadow: 0 4px 0 var(--vx-ink); animation: vx-drop .35s ease-out; }
+.vx-takebar-head { display: flex; flex-direction: column; gap: .3rem; }
+.vx-takebar-title { font-family: var(--vx-display); font-weight: 800; font-size: 1.15rem; white-space: nowrap; }
+.vx-takebar-chip { font-size: .72rem; font-weight: 700; color: var(--vx-muted); white-space: nowrap; }
+.vx-takebar-items { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.2rem; }
+.vx-takebar-label { font-size: .7rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--vx-muted); }
+.vx-takebar-row { display: flex; align-items: center; gap: .6rem; }
+.vx-takebar-value { font-size: 1.15rem; white-space: nowrap; }
+.vx-takebar-bar { flex: 1; height: 6px; border-radius: 3px; background: #E4E1D9; overflow: hidden; min-width: 40px; box-shadow: inset 0 1px 1px rgba(0,0,0,.12); }
+.vx-takebar-bar > div { height: 100%; background: var(--vx-ink); border-radius: 3px; transition: width .6s cubic-bezier(.2,.8,.3,1); }
+.vx-takebar-sub { font-size: .8rem; color: var(--vx-muted); }
+.vx-takebar-tip { grid-column: 1 / -1; font-size: .9rem; font-weight: 600; padding-top: .55rem; border-top: 1px solid var(--vx-line); }
+.vx-takebar-close { position: absolute; top: .5rem; right: .6rem; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--vx-line);
+  background: #fff; font-size: 1.1rem; line-height: 1; color: var(--vx-muted); }
+.vx-takebar-close:hover { color: var(--vx-ink); border-color: var(--vx-ink); }
+
+/* The palette: note lengths and pitch tools, each with its shortcut. */
+.vx-palette { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin: 1rem 0; padding: .55rem .7rem;
+  background: var(--vx-soft); border: 1px solid var(--vx-line); border-radius: 14px; }
+.vx-palette-group { display: flex; gap: 3px; padding-right: 1rem; border-right: 1px solid var(--vx-line); }
+.vx-pal { position: relative; width: 48px; height: 48px; border-radius: 10px; border: 1.5px solid #B4B1A8; background: #fff; color: var(--vx-ink);
+  display: inline-grid; place-items: center; font-weight: 700; font-size: .95rem; line-height: 1; padding: 0 0 8px; }
+.vx-pal .vx-glyph { font-size: 1.55rem; }
+.vx-pal kbd { position: absolute; bottom: 2px; right: 3px; font-family: "JetBrains Mono", monospace; font-size: .58rem; background: none; color: #8A8A8A; padding: 0; }
+.vx-pal:hover:not(:disabled) { border-color: var(--vx-ink); }
+.vx-pal[aria-pressed="true"] { background: var(--vx-ink); color: #fff; border-color: var(--vx-ink); }
+.vx-pal[aria-pressed="true"] kbd { color: #BBB; }
+.vx-pal:disabled { opacity: .4; }
+.vx-pal-dot { font-size: 1.6rem; }
+.vx-palette-status { font-weight: 600; font-size: .95rem; flex: 1; min-width: 12rem; }
+.vx-save-state { font-size: .82rem; color: var(--vx-muted); }
+.vx-save-state[data-state="error"] { color: #9B1C1C; font-weight: 700; }
+.vx-shortcuts { position: relative; }
+.vx-shortcuts summary { font-size: .85rem; font-weight: 700; cursor: pointer; list-style: none; padding: .3rem .7rem; border: 1px solid var(--vx-line); border-radius: 999px; background: #fff; }
+.vx-shortcuts[open] dl { position: absolute; right: 0; top: 2.4rem; z-index: 20; width: 300px; margin: 0; padding: .8rem 1rem; background: #fff;
+  border: 1.5px solid var(--vx-ink); border-radius: 12px; box-shadow: 0 16px 30px -12px rgba(0,0,0,.45);
+  display: grid; grid-template-columns: auto 1fr; gap: .3rem .9rem; font-size: .86rem; }
+.vx-shortcuts dt { font-family: "JetBrains Mono", monospace; font-weight: 500; white-space: nowrap; }
+.vx-shortcuts dd { margin: 0; color: var(--vx-muted); }
+
+/* The page: an engraved sheet on the desk. */
+.vx-page { background: #FFFFFF; border-radius: 4px; padding: 1.2rem 1.4rem 1.8rem; min-height: 420px;
+  box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 0 0 1px rgba(0,0,0,.06), 0 24px 40px -24px rgba(0,0,0,.45); }
+.vx-page svg .abcjs-note, .vx-page svg .abcjs-rest { cursor: pointer; }
+/* Engraved-page typography: the title and credit in the app's display serif, like a published score. */
+.vx-page svg .abcjs-title { font-family: "Playfair Display", Georgia, serif; font-weight: 800; font-size: 26px; }
+.vx-page svg .abcjs-composer { font-family: "Playfair Display", Georgia, serif; font-style: italic; }
+.vx-page svg .abcjs-voice-name, .vx-page svg .abcjs-tempo { font-family: "Inter", sans-serif; }
+.vx-page svg .vx-sel, .vx-page svg .vx-sel * { fill: #0E0E0E !important; stroke: #0E0E0E; filter: drop-shadow(0 0 2px rgba(0,0,0,.35)); }
+.vx-page svg path.vx-sel { stroke-width: 1.2px; }
+.vx-page svg .vx-play, .vx-page svg .vx-play * { fill: #9A9A9A !important; }
+.vx-page svg .abcjs-note_selected { fill: #0E0E0E; }
+.vx-notelist summary { font-weight: 700; cursor: pointer; }
+.vx-chip { border: 1.5px solid #B4B1A8; background: #fff; border-radius: 8px; padding: .2rem .5rem; font-family: "JetBrains Mono", monospace; font-size: .85rem; }
+.vx-chip.is-on { background: var(--vx-ink); color: #fff; border-color: var(--vx-ink); }
+
+/* Parts list with mute toggles. */
+.vx-part-row { display: flex; gap: .4rem; align-items: stretch; }
+.vx-part-row .vx-part-tab { flex: 1; }
+.vx-mute { width: 44px; flex: none; border-radius: 12px; border: 1.5px solid var(--vx-line); background: #fff; display: grid; place-items: center; }
+.vx-mute::before { content: ""; width: 18px; height: 18px; background: var(--vx-ink); -webkit-mask: var(--vx-speaker) center / contain no-repeat; mask: var(--vx-speaker) center / contain no-repeat; }
+.vx-mute[aria-pressed="true"] { background: var(--vx-soft); }
+.vx-mute[aria-pressed="true"]::before { -webkit-mask-image: var(--vx-speaker-off); mask-image: var(--vx-speaker-off); opacity: .55; }
+
+/* REC shows "Stop" while recording. */
+.vx-rec-on { display: none; }
+.vx-record-btn[aria-pressed="true"] .vx-rec-off { display: none; }
+.vx-record-btn[aria-pressed="true"] .vx-rec-on { display: inline; }
+
+/* ---- Arrangements ------------------------------------------------------------------- */
+.vx-arr-tools { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-bottom: 1.4rem; }
+.vx-arr-tools .form-control { max-width: 320px; }
+.vx-arr-tools .form-select { width: auto; }
+.vx-arr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 1.2rem; }
+.vx-arr-card { display: flex; flex-direction: column; background: var(--vx-card); border: 1px solid var(--vx-line); border-radius: 16px; overflow: hidden;
+  box-shadow: var(--vx-sheet-shadow); transition: transform .2s ease, box-shadow .2s ease; }
+.vx-arr-card:hover { transform: translateY(-4px); box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 26px 40px -22px rgba(0,0,0,.5); }
+.vx-arr-sheet { display: block; position: relative; height: 150px; overflow: hidden; background: #fff; border-bottom: 1px solid var(--vx-line); padding: .3rem .6rem 0; }
+.vx-arr-sheet::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 36px; background: linear-gradient(180deg, rgba(255,255,255,0), #fff); }
+.vx-arr-body { padding: 1rem 1.1rem 1.1rem; display: flex; flex-direction: column; gap: .45rem; flex: 1; }
+.vx-arr-title { font-family: var(--vx-display); font-weight: 800; font-size: 1.35rem; margin: 0; }
+.vx-arr-title a { color: var(--vx-ink); text-decoration: none; }
+.vx-arr-title a:hover { text-decoration: underline; }
+.vx-arr-facts { display: flex; flex-wrap: wrap; gap: .2rem .9rem; font-size: .85rem; color: var(--vx-muted); font-weight: 600; }
+.vx-arr-parts { display: flex; flex-wrap: wrap; gap: .3rem; }
+.vx-arr-parts .vx-pill { font-size: .78rem; padding: .1rem .6rem; }
+.vx-arr-foot { display: flex; align-items: center; gap: .35rem; margin-top: auto; padding-top: .7rem; border-top: 1px solid var(--vx-line); }
+.vx-arr-foot .btn { white-space: nowrap; min-height: 36px; padding: .25rem .7rem; font-size: .88rem; }
+.vx-arr-foot .btn-vx { flex: 1; }
+.vx-arr-when { font-size: .8rem; color: var(--vx-muted); }
+.vx-arr-empty-glyph { font-size: 4rem; }
+
+@media (max-width: 991px) {
+  .vx-takebar { grid-template-columns: 1fr; }
+  .vx-takebar-items { grid-template-columns: 1fr; gap: .6rem; }
+  .vx-scorebar-actions { margin-left: 0; }
+}
+@media print {
+  .vx-nav, .vx-footer, .vx-crumbs, .vx-scorebar, .vx-palette, .vx-takebar, .vx-notelist, aside, .vx-songcard { display: none !important; }
+  .vx-page { box-shadow: none; padding: 0; }
+  .col-xl-9 { width: 100% !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vx-takebar, .vx-arr-card { animation: none; transition: none; }
+}
+
+/* ---- Fix tools, note names toggle, Quick fixes ------------------------------------------ */
+.vx-pal-word { font-size: .72rem; font-weight: 800; letter-spacing: .02em; }
+.vx-toggle { border: 1.5px solid #B4B1A8; background: #fff; border-radius: 999px; padding: .35rem .9rem; font-weight: 700; font-size: .85rem; min-height: 38px; }
+.vx-toggle::before { content: ""; display: inline-block; width: 26px; height: 14px; margin-right: .45rem; vertical-align: -2px; border-radius: 7px;
+  background: #D8D5CD; box-shadow: inset 0 1px 2px rgba(0,0,0,.25), inset -12px 0 0 #fff; transition: background .15s, box-shadow .15s; }
+.vx-toggle[aria-pressed="true"] { border-color: var(--vx-ink); }
+.vx-toggle[aria-pressed="true"]::before { background: var(--vx-ink); box-shadow: inset 12px 0 0 #fff; }
+.vx-page svg .abcjs-lyric { font-family: "JetBrains Mono", monospace; font-size: 11px; fill: #555; }
+.vx-fixes .vx-label { margin: 0; }
+.vx-fix { display: flex; gap: .6rem; padding: .7rem 0; border-top: 1px solid var(--vx-line); }
+.vx-fix:first-child { border-top: 0; padding-top: .2rem; }
+.vx-fix-icon { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--vx-gloss); color: #fff; display: grid; place-items: center; font-size: 1.05rem; }
+.vx-fix-title { font-weight: 700; font-size: .92rem; line-height: 1.25; }
+.vx-fix-text { font-size: .85rem; color: var(--vx-muted); margin: .15rem 0 .45rem; }
+.vx-fix-actions { display: flex; gap: .35rem; }
+.vx-fix-actions .btn { min-height: 32px; font-size: .82rem; padding: .15rem .7rem; }
+.vx-fix-none { font-size: .9rem; font-weight: 600; padding: .3rem 0; }
+.vx-fix-none::before { content: "\2713"; display: inline-block; margin-right: .4rem; font-weight: 800; }
+
+/* ---- Calibrate your pitch ------------------------------------------------------------- */
+.vx-pc-stage { text-align: center; padding: .6rem 0 .2rem; }
+.vx-pc-note { font-family: var(--vx-display); font-weight: 800; font-size: 3.2rem; line-height: 1; }
+.vx-pc-say { font-weight: 600; margin: .3rem 0 .8rem; min-height: 1.5em; }
+.vx-pc-meter { height: 44px; }
+.vx-pc-meter .zone { left: 40%; width: 20%; }
+.vx-pc-dots { justify-content: center; margin-top: 1rem; }
+.vx-pc-dots .vx-cal-dot { background: #D8D5CD; box-shadow: inset 0 1px 2px rgba(0,0,0,.25); }
+.vx-pc-dots .vx-cal-dot.is-tick { background: #fff; box-shadow: 0 0 0 2px var(--vx-ink); }
+.vx-pc-dots .vx-cal-dot.is-ok { background: var(--vx-ink); box-shadow: none; }
+.vx-pc-dots .vx-cal-dot.is-miss { background: #fff; box-shadow: inset 0 0 0 2px #9A9A9A; }
+.vx-pc-result { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--vx-line); }
+.vx-pc-chart { display: flex; align-items: stretch; gap: 6px; height: 110px; margin-bottom: .8rem;
+  background: linear-gradient(transparent calc(50% - 1px), var(--vx-ink) calc(50% - 1px), var(--vx-ink) calc(50% + 1px), transparent calc(50% + 1px)); }
+.vx-pc-col { flex: 1; position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+.vx-pc-col span { position: absolute; left: 22%; right: 22%; background: var(--vx-ink); border-radius: 3px; }
+.vx-pc-col span.up { bottom: 50%; }
+.vx-pc-col span.down { top: 50%; background: repeating-linear-gradient(45deg, #0E0E0E 0 3px, #555 3px 6px); }
+.vx-pc-col small { position: absolute; bottom: -1.2rem; font-size: .68rem; font-family: "JetBrains Mono", monospace; color: var(--vx-muted); }
+.vx-pc-bands { display: grid; grid-template-columns: repeat(4, 1fr); gap: .6rem; margin: .4rem 0 .8rem; text-align: center; }
+.vx-pc-band { padding: .5rem; border: 1px solid var(--vx-line); border-radius: 12px; }
+.vx-pc-history { width: 100%; height: 110px; margin-bottom: .4rem; }
+.vx-pc-history .axis { stroke: var(--vx-line); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.vx-pc-history polyline { fill: none; stroke: var(--vx-ink); stroke-width: 2.5; stroke-linejoin: round; }
+.vx-pitchcal.is-done #pc-intro, .vx-pitchcal.is-done .vx-pc-stage { display: none; }
+.vx-pitchcal.is-done .vx-pc-result { margin-top: 0; padding-top: 0; border-top: 0; }
+.vx-pc-chart { margin-bottom: 1.8rem; }
+.vx-pitchcal { max-height: calc(100vh - 2rem); overflow-y: auto; }

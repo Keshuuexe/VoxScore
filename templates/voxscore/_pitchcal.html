@@ -1,0 +1,50 @@
+{% comment %}
+  "Calibrate your pitch" (static/js/pitchcal.js): VoxScore plays a note, the singer sings it back,
+  eight times across their range, and learns how they tend to be off (Profile.pitch_profile).
+  Include the chip where it helps, and the dialog once per page with dialog=True.
+{% endcomment %}
+{% if dialog %}
+<dialog class="vx-dialog vx-pitchcal" id="vx-pitchcal" aria-labelledby="pc-title"
+        data-low="{{ profile.range_low|default_if_none:'' }}" data-high="{{ profile.range_high|default_if_none:'' }}"
+        data-voice="{{ profile.voice_type }}" data-url="{% url 'pitch-calibration' %}">
+  <div class="vx-dialog-head">
+    <span class="vx-label text-white-50">Studio toolkit</span>
+    <h2 class="h4 mb-0" id="pc-title">Calibrate your pitch</h2>
+  </div>
+  <div class="vx-dialog-body">
+    <p class="mb-3" id="pc-intro">VoxScore plays 8 notes. After each one, sing it back on “ah” and hold it. It learns whether you tend to sing a little sharp or flat, so your sheet music shows the notes you <em>meant</em>.</p>
+    <div class="vx-pc-stage">
+      <div class="vx-pc-note" id="pc-note" aria-live="polite">–</div>
+      <div class="vx-pc-say" id="pc-say">Ready when you are</div>
+      <div class="vx-meter vx-pc-meter" aria-hidden="true">
+        <div class="zone"></div><div class="center"></div><div class="needle" id="pc-needle"></div>
+      </div>
+      <div class="vx-meter-labels"><span>Flat</span><span>On the note</span><span>Sharp</span></div>
+      <div class="vx-cal-dots vx-pc-dots" id="pc-dots" aria-hidden="true"></div>
+    </div>
+    <div class="vx-pc-result" id="pc-result" hidden>
+      <div class="vx-pc-chart" id="pc-chart" aria-hidden="true"></div>
+      <p class="fw-semibold mb-1" id="pc-summary"></p>
+      <p class="small vx-sub mb-0">The Studio now allows for this when it writes your sheet music, and keeps learning from every take and warmup. Your practice scores still show it, so you can work on it.</p>
+    </div>
+    <div class="d-flex align-items-center gap-2 mt-3" id="pc-voice-row">
+      <label class="small fw-semibold" for="pc-voice">My voice is</label>
+      <select class="form-select form-select-sm w-auto" id="pc-voice">
+        <option value="low">lower (bass, baritone, tenor)</option>
+        <option value="high">higher (alto, mezzo, soprano)</option>
+      </select>
+    </div>
+    <div class="d-grid gap-2 mt-3">
+      <button class="btn btn-vx" type="button" id="pc-start">Start</button>
+    </div>
+    <div class="d-flex justify-content-end mt-3">
+      <button class="btn btn-outline-vx btn-sm" type="button" id="pc-close">Done</button>
+    </div>
+  </div>
+</dialog>
+{% else %}
+<button class="vx-cal-chip{% if profile.pitch_calibrated %} is-set{% endif %}" type="button" data-pc-open
+        title="{{ profile.pitch_summary }}">
+  <span class="vx-cal-chip-led" aria-hidden="true"></span><span data-pc-text>{% if profile.pitch_calibrated %}Pitch calibrated{% else %}Calibrate your pitch{% endif %}</span>
+</button>
+{% endif %}
