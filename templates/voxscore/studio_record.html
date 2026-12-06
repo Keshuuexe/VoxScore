@@ -14,7 +14,7 @@
   <h1 class="vx-page-title">Studio</h1>
   {% include "voxscore/_studio_tabs.html" %}
 {% endif %}
-<p class="vx-sub">Press <strong>REC</strong>, sing along to the click, and press it again to stop. Your sheet music opens straight away and is saved to <a href="{% url 'arrangements' %}">Arrangements</a>.</p>
+<p class="vx-sub">Press <strong>REC</strong> to record and again to pause: take a breath, then press REC to carry on after a one-bar count-in. Listen back with <strong>▶</strong>, then press <strong>Transcribe</strong>. Your sheet music is saved to <a href="{% url 'arrangements' %}">Arrangements</a>.</p>
 
 <div class="row g-4">
   <aside class="col-lg-3">
@@ -60,16 +60,27 @@
   <div class="col-lg-9">
     <div class="vx-card text-center">
       <button class="vx-record-btn" type="button" id="record" aria-pressed="false" aria-label="Record">
-        <span class="vx-rec-band"><span class="vx-rec-dot"></span><span class="vx-rec-off">Rec</span><span class="vx-rec-on">Stop</span></span>
+        <span class="vx-rec-band"><span class="vx-rec-dot"></span><span class="vx-rec-off">Rec</span><span class="vx-rec-on">Pause</span></span>
       </button><br>
       <span class="vx-onair" aria-hidden="true">ON AIR</span>
       <div class="fw-semibold mt-3" id="status" aria-live="polite">Ready</div>
-      <canvas class="vx-trace mt-3" id="trace" width="1000" height="170" aria-label="Live pitch trace on the beat grid"></canvas>
+      {# The arrange view: bar ruler, your take as audio regions with waveforms, your pitch, the playhead. #}
+      <canvas class="vx-trace vx-arrange mt-3" id="trace" aria-label="Your take on the bar ruler: audio regions, pitch line and playhead. Click to move the playhead."></canvas>
+      {# The transport, as in a DAW: back to start, play / pause, position, click and parts. #}
+      <div class="vx-transportbar mt-2" role="group" aria-label="Playback">
+        <button class="vx-tbtn" type="button" id="pb-start" aria-label="Back to the start (Return)" title="Back to the start (Return)" disabled data-no-notes>&#x23EE;</button>
+        <button class="vx-tbtn vx-tbtn--play" type="button" id="pb-play" aria-pressed="false" aria-label="Play the take (Space)" title="Play / pause (Space)" disabled data-no-notes><span class="i-play">&#x25B6;</span><span class="i-pause">&#x23F8;</span></button>
+        <div class="vx-lcd vx-mono" id="pb-lcd" aria-live="off">1.1.1 · 0:00.0</div>
+        <button class="vx-tgl" type="button" id="pb-click" data-pb-toggle aria-pressed="true" data-no-notes>Click</button>
+        {% if score %}<button class="vx-tgl" type="button" id="pb-parts" data-pb-toggle aria-pressed="true" data-no-notes>Other parts</button>{% endif %}
+        <span class="vx-transport-keys"><kbd>Space</kbd> play <kbd>R</kbd> record <kbd>↵</kbd> start</span>
+      </div>
+      <p class="small vx-sub mt-2 mb-0" id="pb-note" hidden>This browser can't keep the audio for playback, but your pitch was recorded and can be transcribed.</p>
       <div class="d-flex justify-content-center gap-2 mt-3">
-        <button class="btn btn-vx" type="button" id="stop" disabled>■ Stop and transcribe</button>
+        <button class="btn btn-vx" type="button" id="transcribe" disabled>&#x266A; Transcribe</button>
         <button class="btn btn-outline-vx" type="button" id="discard" disabled>Discard take</button>
       </div>
-      <p class="small vx-sub mt-3 mb-0">Tip: sing on a clear syllable like “da” or “la”, one note at a time. Headphones stop the click leaking into the mic.</p>
+      <p class="small vx-sub mt-3 mb-0">Tip: sing on a clear syllable like “da” or “la”, one note at a time. Headphones stop the click leaking into the mic. The recording stays in this tab: only the pitch is sent when you transcribe.</p>
     </div>
     {% if abc_parts %}
       <div class="vx-card mt-3">

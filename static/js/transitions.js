@@ -7,7 +7,7 @@
       Studio            drum fill               Learn     harp glissando
       Tutor             glockenspiel sparkle    Profile   bass guitar riff
 
-  Every sound is synthesised with the Web Audio API (no audio files). The next page then wipes
+  Every sound is synthesised with the Web Audio API (no audio files). The next page then fades
   the curtain away; that half is plain CSS (.vx-arriving in voxscore.css), so a page can never
   get stuck behind it.
 
@@ -48,10 +48,17 @@
   function audio() {
     if (!ctx) {
       ctx = new (window.AudioContext || window.webkitAudioContext)();
+      // Gain -> compressor -> soft limiter: loud hits (kick, power chord) are rounded off
+      // instead of clipping into a harsh crackle on laptop speakers.
       const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -16; comp.knee.value = 8; comp.ratio.value = 6;
+      comp.attack.value = 0.002; comp.release.value = 0.18;
+      const limiter = ctx.createWaveShaper(), curve = new Float32Array(2048);
+      for (let i = 0; i < curve.length; i++) { const x = (i / (curve.length - 1)) * 2 - 1; curve[i] = Math.tanh(1.4 * x) / Math.tanh(1.4); }
+      limiter.curve = curve; limiter.oversample = "4x";
       out = ctx.createGain();
-      out.gain.value = 0.55;
-      out.connect(comp); comp.connect(ctx.destination);
+      out.gain.value = 0.5;
+      out.connect(comp); comp.connect(limiter); limiter.connect(ctx.destination);
     }
     if (ctx.state === "suspended") ctx.resume();
     return ctx;

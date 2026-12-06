@@ -1390,8 +1390,8 @@ def score_to_abc(parts, title="Untitled song", bpm=96, beats_per_bar=4, beat_uni
 # corrected: practice feedback should still show the habit so it can be worked on.
 
 PROFILE_MIN_EVIDENCE = 6           # notes of evidence before a band's bias is used
-PROFILE_SOURCES = {"calibration": 1.0, "warmup": 0.6, "studio": 0.3}   # how far one session moves it
-PROFILE_EVIDENCE = {"calibration": 3, "warmup": 2, "studio": 1}       # what one note counts as
+PROFILE_SOURCES = {"calibration": 1.0, "warmup": 0.6, "tutor": 0.6, "studio": 0.3}   # how far one session moves it
+PROFILE_EVIDENCE = {"calibration": 3, "warmup": 2, "tutor": 2, "studio": 1}       # what one note counts as
 
 
 def band_edges(range_low=None, range_high=None):

@@ -44,7 +44,11 @@
 
   <div class="col-lg-9">
     <div class="vx-card text-center py-4">
-      <div class="vx-note" id="note" aria-live="polite">–</div>
+      <div class="vx-note-wrap" id="note-wrap">
+        <div class="vx-note" id="note" aria-live="polite">–</div>
+        {# Green check: you are within 10 cents of the note (static/js/tuner.js). #}
+        <span class="vx-ontune" id="ontune" role="img" aria-label="On pitch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg><b>On pitch</b></span>
+      </div>
       <div class="vx-sub mt-2" id="cents">Start the microphone and sing a note</div>
       <div class="mx-auto mt-4" style="max-width:600px">
         <div class="vx-meter" role="img" aria-label="Pitch meter: flat on the left, sharp on the right">

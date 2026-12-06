@@ -14,7 +14,15 @@ network or a bad model answer never becomes an error page.
 | `tutor.py`, `coach.py`, `harmony.py` | The three features |
 | `telemetry.py` | One `AIEvent` row per request (feature, source, model, latency), even on failure |
 
-## Feature 1: Theory tutor (its own Tutor page, `/tutor/`)
+## Feature 1: Tutor (its own Tutor page, `/tutor/`), now a coach
+
+- **Coach mode (Dec 2026):** the system prompt is `TUTOR_COACH_SYSTEM`. Besides the question, the
+  model gets the singer's measured facts (`singer.prompt_facts`, in `<facts>` tags, treated as
+  data) and replies with `{"answer", "your_voice", "why", "drill": {"say", "notes"}, "check",
+  "next"}`. `validate_tutor()` reads both this and the older short shape. After the reply,
+  `tutor._coach()` moves the drill into the singer's range and replaces "your_voice" if it
+  contains any number that wasn't measured. Without a model, `singer.rules_answer()` gives
+  built-in coaching for common singing questions before falling back to the lesson tip.
 
 - **Page:** one question box with a topic and recording picker and starter questions, the
   latest answer as a short card, and the user's earlier questions (`TutorMessage`) on the side.

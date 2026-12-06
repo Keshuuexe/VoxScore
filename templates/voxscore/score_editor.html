@@ -5,8 +5,10 @@
     - a dark transport bar: play / pause / stop, position, playback speed, undo / redo, export;
     - this take's results in one slim strip (only right after recording);
     - a palette of note lengths and pitch tools, each with its MuseScore keyboard shortcut;
-    - every part engraved together on one page (music.score_to_abc). Click a note ON THE STAFF
-      to select it, then edit with the palette or the keyboard (static/js/editor.js).
+    - every part engraved together on white A4 pages on a grey desk, with zoom and a status bar,
+      like MuseScore's page view (the paper stays white in dark mode). Click a note to select it,
+      drag it up or down to change its pitch, or edit with the palette or the keyboard
+      (static/js/editor.js).
   The AI assistant panel is OPTIONAL and OFF by default (Profile > Settings). Even when on, it
   only creates a pending suggestion the user must Accept or Reject.
 {% endcomment %}
@@ -86,12 +88,14 @@
     <button type="button" class="vx-pal" id="del" title="Delete: becomes a rest (Del)"><span>&#x2715;</span><kbd>Del</kbd></button>
   </div>
   <button type="button" class="vx-toggle" id="names" aria-pressed="false" title="Write each note's name under it">Note names</button>
-  <div class="vx-palette-status" id="selected-label" aria-live="polite">Click a note on the staff to edit it</div>
-  <span class="vx-save-state" id="save-state" aria-live="polite">All changes saved</span>
+  <span class="vx-save-state ms-auto" id="save-state" aria-live="polite">All changes saved</span>
   <details class="vx-shortcuts">
     <summary>Shortcuts</summary>
     <dl>
       <dt>Click a note</dt><dd>select it (playback starts there)</dd>
+      <dt>Drag a note ↕</dt><dd>move it up / down the staff (Esc cancels)</dd>
+      <dt>Alt + Shift + ↑ ↓</dt><dd>one step up / down the scale</dd>
+      <dt>Ctrl + wheel, Ctrl + / −</dt><dd>zoom</dd>
       <dt>← →</dt><dd>previous / next note</dd>
       <dt>↑ ↓</dt><dd>semitone up / down</dd>
       <dt>Ctrl + ↑ ↓</dt><dd>octave up / down</dd>
@@ -112,8 +116,25 @@
 
 <div class="row g-3">
   <div class="col-xl-9">
-    <div class="vx-page" id="page">
-      <div id="sheet" aria-label="Sheet music: click a note to select it"></div>
+    {# The desk: white A4 pages of engraved music, like MuseScore's page view. #}
+    <div class="vx-desk" id="desk">
+      <div class="vx-sheets" id="sheet" aria-label="Sheet music: click a note to select it, drag it up or down to change its pitch"></div>
+      <div class="vx-drag-tip vx-mono" id="drag-tip" hidden aria-hidden="true"></div>
+    </div>
+    <div class="vx-playcursor" id="playcursor" hidden aria-hidden="true"></div>
+    {# The status bar: what's selected, and the zoom. #}
+    <div class="vx-statusbar">
+      <span class="vx-statusbar-text" id="selected-label" aria-live="polite">Click a note to select it. Drag it up or down to change its pitch.</span>
+      <span class="vx-statusbar-view">Page view</span>
+      <div class="vx-zoom" role="group" aria-label="Zoom">
+        <button type="button" id="zoom-out" title="Zoom out (Ctrl −)" aria-label="Zoom out">&minus;</button>
+        <label class="visually-hidden" for="zoom">Zoom</label>
+        <select id="zoom">
+          <option value="fit">Page width</option><option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option>
+          <option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option>
+        </select>
+        <button type="button" id="zoom-in" title="Zoom in (Ctrl +)" aria-label="Zoom in">+</button>
+      </div>
     </div>
     <details class="vx-notelist mt-3">
       <summary>Note list <span class="vx-sub small">(keyboard and screen-reader friendly)</span></summary>

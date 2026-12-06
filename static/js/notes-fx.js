@@ -7,6 +7,10 @@
   competes with real music. Also skipped when the user's system asks for reduced motion.
 
   To exclude any other element, give it (or a parent) the attribute data-no-notes.
+
+  Glowing words: titles, headings, big readouts and labels light up when clicked, like a stage
+  light catching them (ink bloom on paper, a white glow in dark mode). Add data-glow to any
+  other element to give it the same effect.
 */
 (function () {
   "use strict";
@@ -25,6 +29,25 @@
     "#metro-toggle", "#drone-toggle", "#test-low", "#test-high",
     "[data-preview]", ".vx-keys button", "#strip button", "[data-no-notes]",
   ].join(", ");
+
+  // Words that glow when clicked.
+  const GLOW = [
+    ".vx-page-title", ".vx-wordmark", ".vx-card h2", ".vx-card h3", ".vx-card .h5", ".vx-stat", ".vx-note",
+    ".vx-pill", ".vx-label", ".vx-take-big", ".vx-takebar-value", ".vx-song-title", ".vx-answer-q", ".vx-arr-title",
+    ".vx-movement h3", ".vx-step-n", ".vx-pc-note", ".vx-footer em", ".vx-title", ".vx-tempo", ".vx-subtitle", "[data-glow]",
+  ].join(", ");
+
+  function glow(el) {
+    el.classList.remove("vx-glow-pulse");
+    void el.offsetWidth;                       // restart the animation on a quick second click
+    el.classList.add("vx-glow-pulse");
+    const done = (ev) => {
+      if (ev.animationName !== "vx-glow-pulse") return;
+      el.classList.remove("vx-glow-pulse");
+      el.removeEventListener("animationend", done);
+    };
+    el.addEventListener("animationend", done);
+  }
 
   function burst(x, y) {
     const count = 2 + Math.floor(Math.random() * 2);
@@ -48,6 +71,8 @@
 
   document.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
+    const word = e.target.closest(GLOW);
+    if (word && !word.closest("[data-no-notes]")) glow(word);
     const target = e.target.closest(CLICKABLE);
     if (!target || target.disabled || target.closest(AUDIO_CONTROLS)) return;
     burst(e.clientX, e.clientY);
@@ -61,4 +86,6 @@
     const r = target.getBoundingClientRect();
     burst(r.left + r.width / 2, r.top + r.height / 2);
   });
+
+  window.VoxFx = { glow, burst };
 })();

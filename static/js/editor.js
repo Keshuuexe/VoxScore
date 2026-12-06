@@ -1,10 +1,14 @@
 /*
   Screen 7: the score page, laid out like a notation program (MuseScore).
 
-    Engraving   every accepted part on one page, drawn by abcjs from the ABC the server writes
-                (music.score_to_abc). The server also sends a note map: for each written note,
-                the characters it came from in the ABC, its part and its index. abcjs tells us
-                which characters were clicked, so a click on the staff selects that note.
+    Engraving   every accepted part, drawn by abcjs from the ABC the server writes
+                (music.score_to_abc), one system at a time, then laid out onto white A4 pages on
+                a grey desk with zoom, like MuseScore's page view. The paper stays white in dark
+                mode. The server also sends a note map (for each written note: its characters in
+                the ABC, its part and index), which links every engraved note to the note it is.
+    Mouse       click a note to select and hear it (MuseScore blue); drag it up or down to move
+                it step by step on the staff, following the key signature, hearing each pitch as
+                you go (Esc cancels). Click empty paper to deselect. Ctrl+wheel zooms.
     Editing     the palette or MuseScore's shortcuts: arrows move and repitch, 3-7 set the
                 length, "." dots it, Del deletes, Ctrl+Z / Ctrl+Y undo and redo. Each edit is
                 saved to part-save, which validates the notes and returns the re-engraved page.
@@ -28,17 +32,33 @@
   let undo = [], redo = [], saveTimer = null;
   const muted = new Set();
   const elems = new Map();       // "partId:noteIndex" -> [svg elements]
+  let elToKey = new WeakMap();   // svg note group -> "partId:noteIndex"
+  let systems = [];              // the engraved header + one <div> per system, laid onto pages
+  // Engraving text in a book serif, as published scores (and MuseScore's Edwin) use.
+  const FORMAT = {
+    titlefont: '"Times New Roman" 24', subtitlefont: '"Times New Roman" 15', composerfont: '"Times New Roman" italic 12',
+    partsfont: '"Times New Roman" 12', voicefont: '"Times New Roman" 12', tempofont: '"Times New Roman" bold 11',
+    measurefont: '"Times New Roman" italic 9', vocalfont: '"Times New Roman" 10', annotationfont: '"Times New Roman" 10',
+  };
 
   // ------------------------------------------------------------------------ engraving
   function renderSheet() {
     const sheet = $("sheet");
     if (!window.ABCJS) { sheet.textContent = "Sheet music could not load (check your internet connection)."; return; }
     if (!parts.length) { sheet.innerHTML = '<p class="p-4 vx-sub mb-0">No parts yet. Record a melody to get started.</p>'; return; }
-    const visual = ABCJS.renderAbc(sheet, score.abc, {
-      responsive: "resize", staffwidth: 900, add_classes: true, paddingtop: 20, paddingbottom: 30,
-      paddingleft: 10, paddingright: 10, selectionColor: "#0E0E0E",
-      clickListener: onSheetClick,
+    const desk = $("desk"), keepTop = desk.scrollTop, keepLeft = desk.scrollLeft;
+    // abcjs engraves each system as its own SVG into a scratch box; layoutPages() then places
+    // them onto pages. abcjs's own click-selection is off: selecting and dragging are ours.
+    const scratch = document.createElement("div");
+    scratch.className = "vx-scratch";
+    sheet.appendChild(scratch);
+    const visual = ABCJS.renderAbc(scratch, score.abc, {
+      responsive: "resize", staffwidth: 700, add_classes: true, oneSvgPerLine: true, selectTypes: false,
+      paddingtop: 0, paddingbottom: 6, paddingleft: 0, paddingright: 2, format: FORMAT,
     })[0];
+    systems = [...scratch.children];
+    systems.forEach((sys, i) => sys.classList.add(i ? "vx-system" : "vx-score-head"));
+    scratch.remove();
     // startChar -> svg elements, then note -> elements via the server's note map.
     const byChar = new Map();
     (visual.lines || []).forEach((line) => (line.staff || []).forEach((st) => (st.voices || []).forEach((v) => v.forEach((el) => {
@@ -49,6 +69,10 @@
       const key = pid + ":" + n, els = byChar.get(s);
       if (els) elems.set(key, (elems.get(key) || []).concat(els));
     });
+    elToKey = new WeakMap();
+    elems.forEach((els, key) => els.forEach((e) => elToKey.set(e, key)));
+    layoutPages();
+    desk.scrollTop = keepTop; desk.scrollLeft = keepLeft;
     paintSelection();
     document.querySelectorAll("[data-abc-pending]").forEach((el) => {
       ABCJS.renderAbc(el, byId[el.dataset.abcPending].abc, { responsive: "resize", staffwidth: 300, scale: 0.7 });
@@ -61,12 +85,152 @@
     if (current && selected >= 0) mark(current.id + ":" + selected, "vx-sel", true);
   }
 
-  function onSheetClick(abcelem) {
-    const hit = score.map.find(([s, e]) => abcelem.startChar >= s && abcelem.startChar < e);
-    if (!hit) { select(null, -1); return; }
-    const part = byId[hit[2]];
-    select(part, hit[3], true);
+  // ---- Pages and zoom (MuseScore's page view) -----------------------------------------
+  const A4 = { w: 794, h: 1123, mx: 62, my: 70, foot: 26 };   // CSS px at 100% (96 dpi)
+  const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+  let zoomSetting = "fit";
+  try { zoomSetting = localStorage.getItem("vx-zoom") || "fit"; } catch (e) { /* private mode */ }
+  function zoom() {
+    if (zoomSetting !== "fit") return parseFloat(zoomSetting) || 1;
+    const room = $("desk").clientWidth - 48;
+    return Math.max(0.5, Math.min(1.5, room / A4.w));
   }
+  function newPage(n) {
+    const page = document.createElement("div");
+    page.className = "vx-paper";
+    page.innerHTML = '<div class="vx-paper-body"></div><div class="vx-paper-foot" aria-hidden="true"></div>';
+    if (n > 1) page.lastChild.textContent = n;
+    $("sheet").appendChild(page);
+    return page.firstChild;
+  }
+  function layoutPages() {
+    const sheet = $("sheet"), z = zoom();
+    sheet.style.setProperty("--z", z);
+    systems.forEach((sys) => sys.remove());
+    sheet.replaceChildren();
+    const room = (A4.h - 2 * A4.my - A4.foot) * z;
+    let n = 1, body = newPage(n), used = 0;
+    systems.forEach((sys) => {
+      body.appendChild(sys);
+      const h = sys.getBoundingClientRect().height + 10 * z;
+      if (used > 0 && used + h > room) { sys.remove(); body = newPage(++n); body.appendChild(sys); used = 0; }
+      used += h;
+    });
+    const sel = $("zoom");
+    if (sel) {
+      sel.value = zoomSetting;
+      sel.querySelector('option[value="fit"]').textContent = `Page width (${Math.round(z * 100)}%)`;
+    }
+  }
+  function setZoom(v) {
+    zoomSetting = String(v);
+    try { localStorage.setItem("vx-zoom", zoomSetting); } catch (e) { /* private mode */ }
+    layoutPages();
+  }
+  function stepZoom(dir) {
+    const z = zoom(), next = dir > 0 ? ZOOMS.find((x) => x > z + 0.01) : [...ZOOMS].reverse().find((x) => x < z - 0.01);
+    if (next) setZoom(next);
+  }
+  if ($("zoom")) $("zoom").onchange = (e) => setZoom(e.target.value);
+  if ($("zoom-in")) $("zoom-in").onclick = () => stepZoom(1);
+  if ($("zoom-out")) $("zoom-out").onclick = () => stepZoom(-1);
+  $("desk").addEventListener("wheel", (e) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    stepZoom(e.deltaY < 0 ? 1 : -1);
+  }, { passive: false });
+  let resizeTimer = null;
+  window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (zoomSetting === "fit") layoutPages(); }, 120); });
+
+  // ---- Mouse: click to select, drag up / down to change the pitch ----------------------
+  /*
+    Like MuseScore: a note follows the mouse one staff step (line to space) at a time, and its
+    pitch follows the key signature (in D major a step up from E is F#). Each new pitch is
+    played and shown beside the cursor and in the status bar; releasing keeps it (one Undo
+    step), Esc puts it back. abcjs engraves one staff step as 3.875 SVG units.
+  */
+  const STEP = 3.875;
+  let drag = null;
+  function diatonic(m, steps) {
+    let x = m;
+    for (let k = Math.abs(steps), dir = Math.sign(steps); k > 0; k--) {
+      x += dir;
+      while (!KEY_PCS.includes(pcOf(x))) x += dir;
+    }
+    return Math.max(21, Math.min(108, x));
+  }
+  function noteAt(target) {
+    const g = target.closest && target.closest("g.abcjs-note");
+    return g ? elToKey.get(g) || null : null;
+  }
+  function moveDrag(steps) {
+    drag.steps = steps;
+    drag.midi = diatonic(drag.from, steps);
+    drag.els.forEach((e) => e.setAttribute("transform", `translate(0 ${(-steps * STEP).toFixed(2)})`));
+  }
+  $("sheet").addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    const key = noteAt(e.target);
+    if (!key) { if (e.target.closest(".vx-paper")) select(current, -1); return; }
+    const [pid, idx] = key.split(":").map(Number), part = byId[pid];
+    e.preventDefault();
+    select(part, idx, true);
+    const n = part.notes[idx], svg = e.target.closest("svg");
+    drag = { key, part, idx, y0: e.clientY, x0: e.clientX, from: n.midi, midi: n.midi, steps: 0, moved: false,
+             els: elems.get(key) || [], px: STEP * (svg.getScreenCTM() ? svg.getScreenCTM().d : 1), pointer: e.pointerId };
+    $("sheet").setPointerCapture(e.pointerId);
+  });
+  $("sheet").addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const dy = e.clientY - drag.y0;
+    if (!drag.moved && Math.abs(dy) < 4) return;
+    if (!drag.moved) { drag.moved = true; document.body.classList.add("vx-dragging"); }
+    const steps = Math.round(-dy / drag.px);
+    if (steps !== drag.steps) {
+      moveDrag(steps);
+      if (drag.midi !== drag.lastHeard) { Vox.playNote(drag.midi, 0.3, 0, 0.2); drag.lastHeard = drag.midi; }
+      status(`Pitch: ${Vox.midiToName(drag.midi)} (was ${Vox.midiToName(drag.from)}). Release to keep it, Esc to cancel.`);
+    }
+    const tip = $("drag-tip"), desk = $("desk").getBoundingClientRect();
+    tip.hidden = false;
+    tip.textContent = Vox.midiToName(drag.midi);
+    tip.style.left = (e.clientX - desk.left + $("desk").scrollLeft + 16) + "px";
+    tip.style.top = (e.clientY - desk.top + $("desk").scrollTop - 30) + "px";
+  });
+  function endDrag(keep) {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    document.body.classList.remove("vx-dragging");
+    $("drag-tip").hidden = true;
+    if (keep && d.moved && d.midi !== d.from) {
+      // The note stays where it was dropped until the re-engraved page arrives: no jump back.
+      edit((ns) => { ns[d.idx].midi = d.midi; });
+    } else {
+      d.els.forEach((el) => el.removeAttribute("transform"));
+      refresh();
+    }
+  }
+  $("sheet").addEventListener("pointerup", () => endDrag(true));
+  $("sheet").addEventListener("pointercancel", () => endDrag(false));
+  $("sheet").addEventListener("lostpointercapture", () => endDrag(true));
+
+  // ---- Playback cursor: a translucent blue bar across the system, as in MuseScore --------
+  function moveCursor(key) {
+    const el = (elems.get(key) || [])[0], cur = $("playcursor");
+    if (!el || !cur) return;
+    const sys = el.closest(".vx-system");
+    if (!sys) return;
+    if (cur.parentNode !== sys) {
+      sys.appendChild(cur);
+      const d = $("desk"), r = sys.getBoundingClientRect(), dr = d.getBoundingClientRect();
+      if (r.bottom > dr.bottom - 20 || r.top < dr.top) d.scrollBy({ top: r.top - dr.top - 60, behavior: "smooth" });
+    }
+    const r = el.getBoundingClientRect(), sr = sys.getBoundingClientRect();
+    cur.style.left = (r.left - sr.left + r.width / 2 - 6) + "px";
+    cur.hidden = false;
+  }
+  function hideCursor() { const c = $("playcursor"); if (c) c.hidden = true; }
 
   // ------------------------------------------------------------------------ selection
   function select(part, index, audition) {
@@ -90,9 +254,17 @@
     return `${Vox.midiToName(n.midi)} · ${len} · bar ${bar}, beat ${beat}`;
   }
 
+  // MuseScore's status bar: what is selected, in its words.
+  function status(text) { $("selected-label").textContent = text; }
+  function statusFor(n) {
+    const len = { 0.25: "16th", 0.375: "Dotted 16th", 0.5: "Eighth", 0.75: "Dotted eighth", 1: "Quarter", 1.5: "Dotted quarter",
+                  2: "Half", 3: "Dotted half", 4: "Whole", 6: "Dotted whole" }[n.dur] || `${n.dur} beats`;
+    const bar = Math.floor(n.start / data.beatsPerBar) + 1, beat = +(n.start % data.beatsPerBar + 1).toFixed(2);
+    return `Note · Pitch: ${Vox.midiToName(n.midi)} · Duration: ${len} · Measure: ${bar} · Beat: ${beat} · ${current.name}`;
+  }
   function refresh() {
     const n = current && current.notes[selected];
-    $("selected-label").textContent = n ? `${current.name}: ${describe(n)}` : "Click a note on the staff to edit it";
+    if (!drag) status(n ? statusFor(n) : "Click a note to select it. Drag it up or down to change its pitch.");
     document.querySelectorAll(".vx-pal").forEach((b) => { b.disabled = !n; });
     document.querySelectorAll("[data-dur]").forEach((b) => {
       const d = parseFloat(b.dataset.dur);
@@ -169,7 +341,7 @@
         $("save-state").textContent = "Not saved: " + e.message;
         $("save-state").dataset.state = "error";
       }
-    }, 180);
+    }, 90);
   }
 
   function history(from, to) {
@@ -426,6 +598,7 @@
         if (i < 0) { this.finish(); return; }
         const k = list[i].key;
         mark(k, "vx-play", true);
+        moveCursor(k);
         setTimeout(() => mark(k, "vx-play", false), Math.max(80, list[i].dur * this.spb() * 1000 - 30));
       }, at);
       setPlayButton(true);
@@ -444,6 +617,7 @@
       this.stopFn = null; this.playing = false;
       cancelAnimationFrame(this.raf);
       document.querySelectorAll(".vx-play").forEach((e) => e.classList.remove("vx-play"));
+      hideCursor();
       setPlayButton(false);
       showPos(this.pos);
     },
@@ -481,13 +655,20 @@
     else if (ctrl && (k === "z" || k === "Z") && !e.shiftKey) history(undo, redo);
     else if (ctrl && (k === "y" || ((k === "z" || k === "Z") && e.shiftKey))) history(redo, undo);
     else if (k === "Home") { transport.halt(); transport.seek(0); }
+    else if (k === "Escape" && drag) endDrag(false);
     else if (k === "Escape") select(current, -1);
+    else if (ctrl && (k === "=" || k === "+")) stepZoom(1);
+    else if (ctrl && k === "-") stepZoom(-1);
     else if (!current) used = false;
     else if (e.altKey && k === "ArrowRight" && selected >= 0) nudge(1);
     else if (e.altKey && k === "ArrowLeft" && selected >= 0) nudge(-1);
     else if (k === "ArrowRight") select(current, Math.min(current.notes.length - 1, selected + 1), true);
     else if (k === "ArrowLeft") select(current, Math.max(0, selected - 1), true);
     else if (selected < 0) used = false;
+    else if (e.altKey && e.shiftKey && (k === "ArrowUp" || k === "ArrowDown")) {
+      const dir = k === "ArrowUp" ? 1 : -1;
+      edit((ns) => { ns[selected].midi = diatonic(ns[selected].midi, dir); }, true);
+    }
     else if (k === "ArrowUp") shift(ctrl ? 12 : 1);
     else if (k === "ArrowDown") shift(ctrl ? -12 : -1);
     else if ("34567".includes(k) && k.length === 1) setDur(BASE["34567".indexOf(k)]);

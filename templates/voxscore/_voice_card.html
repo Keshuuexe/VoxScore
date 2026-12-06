@@ -1,0 +1,61 @@
+{% comment %}
+  "What I know about your voice" (Tutor sidebar): the measured facts the Tutor uses
+  (voxscore/singer.py facts()), this week's one focus, and the singer's goals, editable here.
+  Every value comes from something the singer did; missing ones say how to measure them.
+{% endcomment %}
+<section class="vx-card vx-voicecard" id="voice" aria-labelledby="voice-h">
+  <h2 class="vx-label mb-2" id="voice-h">What I know about your voice</h2>
+
+  <div class="vx-focus">
+    <span class="vx-focus-kicker">This week's focus</span>
+    <strong class="vx-focus-title">{{ plan.focus.title }}</strong>
+    <span class="vx-focus-why">{{ plan.focus.why }}</span>
+  </div>
+
+  <dl class="vx-facts">
+    {% for f in facts %}
+      <div class="vx-fact is-{{ f.state }}">
+        <dt>{{ f.label }}</dt>
+        <dd>
+          <span class="vx-fact-value">{{ f.value }}</span>
+          {% if f.bands %}
+            <span class="vx-bands" aria-hidden="true">
+              {% for name, b in f.bands.items %}
+                <span class="vx-band{% if b.cents < 10 and b.cents > -10 %} is-on{% endif %}" style="--c: {{ b.cents }}">
+                  <small>{{ name }}</small><span class="vx-band-track"><i></i></span>
+                </span>
+              {% endfor %}
+            </span>
+          {% endif %}
+          {% if f.note %}<span class="vx-fact-note">{{ f.note }}</span>{% endif %}
+          {% if f.link %}<a class="vx-fact-cta" href="{{ f.link }}">{{ f.cta }} &rarr;</a>{% endif %}
+        </dd>
+      </div>
+    {% endfor %}
+  </dl>
+
+  <div class="vx-goals">
+    <div class="vx-fact-note mb-1">Goals</div>
+    {% if goals_items %}
+      <div class="vx-goal-chips">
+        {% for g in goals_items %}<span class="vx-pill">{{ g }}</span>{% endfor %}
+        {% if snap.days_left is not None and snap.days_left >= 0 %}<span class="vx-pill vx-pill--ai">{{ snap.days_left }} day{{ snap.days_left|pluralize }} to go</span>{% endif %}
+      </div>
+    {% else %}
+      <p class="mb-1 vx-sub">No goal yet. Tell me what you're working towards and I'll shape your practice around it.</p>
+    {% endif %}
+    <details class="vx-goals-edit"{% if goals_form.errors %} open{% endif %}>
+      <summary>{% if goals_items %}Edit goals{% else %}Set a goal{% endif %}</summary>
+      <form method="post" action="{% url 'tutor-goals' %}" class="vx-goals-form">
+        {% csrf_token %}
+        {% for field in goals_form %}
+          <label class="form-label small mb-1" for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% for err in field.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+        {% endfor %}
+        <button class="btn btn-sm btn-vx mt-2" type="submit">Save goals</button>
+      </form>
+    </details>
+  </div>
+  <p class="vx-fact-note mt-2 mb-0">Built only from what VoxScore has measured. It updates every time you sing.</p>
+</section>

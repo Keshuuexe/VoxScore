@@ -49,19 +49,27 @@
     const lo = Math.min(...notes) - 3, hi = Math.max(...notes) + 3;
     const y = (m) => H - ((m - lo) / (hi - lo)) * H;
     const total = notes.length * spb;
+    const c = Vox.themeColors();
     g.clearRect(0, 0, W, H);
-    g.fillStyle = "rgba(17,17,17,.12)";
+    g.fillStyle = c.target;
     notes.forEach((m, i) => g.fillRect((i * spb / total) * W, y(m) - 6, (spb / total) * W - 4, 12));
-    g.strokeStyle = "#111"; g.lineWidth = 2.5; g.beginPath();
-    let pen = false;
+    // Your line, glowing; the newest point pulses while the mic is listening.
+    const segs = [];
+    let seg = null;
     frames.filter((f) => f.t >= singStart && f.t <= singStart + total).forEach((f) => {
-      if (!f.f) { pen = false; return; }
-      const x = ((f.t - singStart) / total) * W, yy = y(Vox.freqToMidi(f.f));
-      pen ? g.lineTo(x, yy) : g.moveTo(x, yy);
-      pen = true;
+      if (!f.f) { seg = null; return; }
+      if (!seg) { seg = []; segs.push(seg); }
+      seg.push([((f.t - singStart) / total) * W, y(Vox.freqToMidi(f.f))]);
     });
-    g.stroke();
+    const live = $("sing").getAttribute("aria-pressed") === "true";
+    canvas.classList.toggle("is-live", live);
+    Vox.glowTrace(g, segs, { width: 2.5, live: live && !!seg });
   }
+  window.addEventListener("vx-theme", () => draw());
+
+  // Green check: within ±10 cents of the target note (any octave).
+  let lastOnPitch = 0;
+  setInterval(() => $("now-wrap").classList.toggle("is-ontune", performance.now() - lastOnPitch < 220), 100);
 
   function onFrame(fr) {
     frames.push({ t: fr.t, f: fr.f });
@@ -70,7 +78,14 @@
     const idx = Math.floor((fr.t - Vox.latency.ms() / 1000 - singStart) / spb);
     const target = idx >= 0 && idx < notes.length ? notes[idx] : null;
     stats.addFrame(fr, target);
-    if (fr.f) $("now-note").textContent = Vox.midiToName(Vox.freqToMidi(fr.f));
+    if (fr.f) {
+      const m = Vox.freqToMidi(fr.f);
+      $("now-note").textContent = Vox.midiToName(m);
+      if (target != null) {
+        let d = m - target; d -= 12 * Math.round(d / 12);
+        if (Math.abs(d) <= 0.10) { lastOnPitch = performance.now(); $("now-wrap").classList.add("is-ontune"); }
+      }
+    }
     $("target-note").textContent = target != null ? Vox.midiToName(target) : "–";
     const p = stats.pitch();
     if (p != null) $("txt-pitch").textContent = p + "%";

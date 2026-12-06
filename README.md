@@ -63,11 +63,11 @@ Open http://127.0.0.1:8000/ and log in with the demo account, or create your own
 | 3 | Practice: Tuner | `/practice/` | Live note + cents needle, pitch/rhythm/tone bars (tone measures vibrato separately), metronome, drone, note player, timing calibration; saves the session and offers AI coach tips |
 | 4 | Warmup library | `/practice/warmups/` | 11 warmups, search, filter by tradition and focus |
 | 5 | Warmup session | `/practice/warmups/<slug>/` | Plays each step, transposed to your range; live pitch line vs target notes; scores against the targets |
-| 6 | Studio: Record | `/studio/` | Tempo, meter, key, count-in, timing and pitch calibration; REC starts and stops a take, with the pitch trace drawn on the beat grid |
+| 6 | Studio: Record | `/studio/` | Tempo, meter, key, count-in, timing and pitch calibration; REC records and pauses (each restart has a one-bar count-in and carries on on the beat), a DAW-style arrange view and transport to listen back, then **Transcribe** |
 | 6b | Studio: Arrangements | `/studio/arrangements/` | Every score the user has recorded, with an engraved preview of its opening bars; search, sort, open, record a part, export, delete |
-| 7 | Score page | `/studio/<id>/` | Laid out like MuseScore: a transport bar (play / pause / stop, position, 50–125% speed, mute per part), every part engraved together on one page, click a note on the staff and edit it with the palette or MuseScore's shortcuts (↑↓ pitch, Ctrl+↑↓ octave, 3–7 length, `.` dot, Del, Ctrl+Z/Y, Space), a one-line report on the take just recorded, tools for fixing transcription slips (Join `+`, Split `/`, insert `N`, letters A–G for pitch, Alt+←→ to nudge), **Quick fixes** that spot likely slips (a long note split by a breath, a slide between notes, a note just outside the key, a tiny rest) and fix them in one click, a **Note names** switch that writes C, D, E… under the staff, export to MusicXML, MIDI, ABC or JSON; "What song is this?" (recognise or search the song you covered, compare with the original melody); optional AI harmony panel |
+| 7 | Score page | `/studio/<id>/` | Laid out like MuseScore: a transport bar (play / pause / stop, position, 50–125% speed, mute per part), every part engraved on white A4 pages on a grey desk (paper stays white in dark mode) with zoom and a status bar, click a note to select it, **drag it up or down to change its pitch**, or edit it with the palette or MuseScore's shortcuts (↑↓ pitch, Ctrl+↑↓ octave, 3–7 length, `.` dot, Del, Ctrl+Z/Y, Space), a one-line report on the take just recorded, tools for fixing transcription slips (Join `+`, Split `/`, insert `N`, letters A–G for pitch, Alt+←→ to nudge), **Quick fixes** that spot likely slips (a long note split by a breath, a slide between notes, a note just outside the key, a tiny rest) and fix them in one click, a **Note names** switch that writes C, D, E… under the staff, export to MusicXML, MIDI, ABC or JSON; "What song is this?" (recognise or search the song you covered, compare with the original melody); optional AI harmony panel |
 | 8 | Learn | `/learn/<topic>/` | 7 short lessons with playable examples; starter questions that open the Tutor on that topic |
-| 8b | Tutor | `/tutor/` | AI theory tutor: short answers with a "try it" line and notes to play, about any topic or one of your recordings; saved question history |
+| 8b | Tutor | `/tutor/` | A coach, not just a Q&A: each answer comes with **Your voice** (your measured numbers), **Why it happens**, a **drill** in your range to play and **Sing it back**, **Listen for** and **Next time**; a **What I know about your voice** card (range, tuning by register, accuracy and steadiness trends, timing, practice, editable goals) and **Today's practice**; saved question history |
 | 9 | Profile | `/profile/` | Range test and voice type, pitch profile (calibrate your pitch), accuracy chart, practice history, saved scores, AI settings |
 
 ---
@@ -88,8 +88,20 @@ Open http://127.0.0.1:8000/ and log in with the demo account, or create your own
 - **Section transitions** (`static/js/transitions.js`): moving to another section wipes a
   curtain across with that section's instrument on a staff, and the instrument plays a short
   phrase synthesised with the Web Audio API: piano (Dashboard), electric guitar (Practice),
-  drums (Studio), harp (Learn), glockenspiel (Tutor), bass guitar (Profile). The speaker button
-  in the top bar mutes them; reduced-motion users get plain page loads.
+  drums (Studio), harp (Learn), glockenspiel (Tutor), bass guitar (Profile). The curtain slides
+  in (a GPU transform, not a clip) with a chrome leading edge and a soft shadow, then fades away
+  at once on the new page (0.18 s), and the sounds pass
+  through a compressor and soft limiter so loud hits don't crackle on laptop speakers. The speaker
+  button in the top bar mutes them; reduced-motion users get plain page loads.
+- **Light and dark mode** (`static/js/theme.js`): the moon / sun button in the top bar. Dark mode
+  turns the page into the guitar's black body: white text, chrome-plate primary buttons, gunmetal
+  secondary buttons, white-on-dark engraving. It follows the system setting until you choose, is
+  set before the first paint (no white flash), and opens out in a circle from the button.
+- **Glow:** titles catch a slow glint of light; titles, headings, scores and labels glow when
+  clicked (`static/js/notes-fx.js`); live pitch traces glow, with a pulsing light on the newest
+  point while recording. Ink bloom in light mode, white light in dark mode.
+- **On pitch:** the tuner shows a green check (and the needle turns green) while you are within
+  ±10 cents of a note; warmups show a small one beside "Now" when you are on the target note.
 
 ---
 
@@ -142,10 +154,59 @@ Open http://127.0.0.1:8000/ and log in with the demo account, or create your own
 3. **Browser** again: [abcjs](https://www.abcjs.net/) draws the ABC as sheet music. The score
    page uses `score_to_abc()`: all parts as voices of one tune, bracketed, four bars a system,
    accidentals written only where the key signature doesn't already give them, plus a note map
-   (ABC characters → part and note) so a click on the staff selects the note to edit.
+   (ABC characters → part and note) linking every engraved note to the note it is.
+   The page works like MuseScore's page view (`static/js/editor.js`): abcjs engraves one system
+   at a time and the systems are laid onto white A4 pages on a grey desk, with zoom (page width,
+   50-200%, Ctrl+wheel), a status bar (pitch, duration, measure, beat, part) and a blue playback
+   cursor. The paper stays white with black ink in dark mode. Click a note to select and hear it
+   (MuseScore blue); **drag it up or down** to move it step by step on the staff, following the
+   key signature, hearing each pitch (Esc cancels; Alt+Shift+↑↓ does the same from the keyboard).
 4. **Export** (`notes_to_musicxml()`, `notes_to_midi()`): MusicXML 4.0 for MuseScore, Sibelius,
    Finale and Dorico (key, time, clef per part, ties across bar lines), and a type-1 MIDI file with
    one track per part for GarageBand, Logic, Ableton and FL Studio. Both are plain Python.
+
+### Recording in the Studio (`static/js/recorder.js`)
+
+- **REC records, REC again pauses.** Pressing REC to carry on gives a one-bar count-in and the
+  take continues on the beat where it paused (a pause just after a beat goes back to that beat),
+  so breaths and resets between phrases are never part of the take. Tempo and meter are locked
+  until the take is transcribed or discarded.
+- **Song time:** pitch frames and audio are placed on one timeline from beat 1 of bar 1, with
+  the device's calibrated delay removed, so the server sees one continuous take
+  (`count_in_beats: 0`) and playback lines up with the click.
+- **Listen back first, like a DAW:** the take is drawn as regions with waveforms and the pitch
+  line under a bar ruler. The transport has back to start, play / pause, a bar.beat.tick and
+  time readout, and Click and Other parts switches. **Space** plays, **R** records, **Return**
+  goes to the start, and clicking the timeline moves the playhead. Playback is normalised so
+  quiet laptop mics are audible. The audio stays in the browser tab; Transcribe sends only the
+  pitch frames.
+
+### The Tutor as a coach (`voxscore/singer.py`, `static/js/tutor.js`)
+
+Built from how good voice teachers work (see `claude/voxscore-tutor-blueprint.md` in the project):
+one focus at a time, feedback that builds the singer's own ear, and a plan that carries over.
+
+- **Singer model** (`singer.snapshot`): range and voice type, pitch profile by register, notes in
+  tune and steadiness (recent sessions vs the six before), vibrato, timing from Studio takes,
+  practice time and streak, the latest Studio take, and goals. Only measured data; a fact with
+  no data says how to measure it.
+- **What I know about your voice** (Tutor sidebar): those facts, **this week's focus** (the
+  weakest area, the singer's own goal breaking ties), and goals (aim, what you're working
+  towards, a date countdown, style), editable in place.
+- **Structured answers**: Answer, Your voice, Why it happens, Try this (a drill moved into your
+  range by octaves), Listen for, Next time. The model gets the facts in `<facts>` tags; any number
+  in "Your voice" that isn't one of the measured numbers is replaced by a sentence built from the
+  data (`singer.numbers_ok`). Without an AI model, common singing questions (high notes, going
+  flat or sharp, steadiness, timing, range, how to practise) get built-in coaching and a
+  purpose-built drill.
+- **Sing it back**: listen, four clicks, sing one note per beat; rate how it felt **before**
+  seeing the result; notes within ±25 cents get a check, others say which way to go; three tries
+  make a round with a summary (progress and how often your feeling matched the meter). Each round
+  is saved as a "Tutor check" session and teaches the pitch profile like a warmup.
+- **Today's practice** (Dashboard and Tutor): a warm-up through nearly-closed lips (lip trills),
+  a drill for the focus, a one-minute rest, and song work on your latest Studio take with a
+  purpose for each run-through. Steps tick off from today's sessions; after about 30 minutes of
+  singing in a day it suggests resting.
 
 ### Feedback scores
 
@@ -253,7 +314,7 @@ VoxScore/
 ## Tests and CI
 
 ```bash
-python manage.py test                                         # 158 tests, run offline
+python manage.py test                                         # 176 tests, run offline
 python manage.py check --settings=voxsite.settings.production
 ```
 

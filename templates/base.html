@@ -23,6 +23,9 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&family=Noto+Music&family=Playfair+Display:ital,wght@0,700;0,800;1,500;1,700&display=swap">
   <link rel="stylesheet" href="{% static 'css/voxscore.css' %}">
   <link rel="icon" href="{% static 'img/voxscore-logo.svg' %}" type="image/svg+xml">
+  {% comment %}Light or dark: chosen in the top bar (static/js/theme.js), else the system setting. Set before
+     the first paint so pages never flash white in dark mode.{% endcomment %}
+  <script>try{var t=localStorage.getItem("vx-theme");if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t;document.documentElement.setAttribute("data-bs-theme",t);}catch(e){}</script>
   {# Arriving from a section transition: show the curtain from the very first paint. #}
   <script>try{if(sessionStorage.getItem("vx-curtain")){document.documentElement.classList.add("vx-arriving");sessionStorage.removeItem("vx-curtain");}}catch(e){}</script>
   {% block extra_css %}{% endblock %}
@@ -78,12 +81,14 @@
       </nav>
       <form class="ms-auto d-flex align-items-center gap-2" method="post" action="{% url 'logout' %}">
         {% csrf_token %}
+        <button class="vx-sound vx-theme-btn" type="button" data-theme-toggle aria-pressed="false" aria-label="Dark mode" data-no-notes></button>
         <button class="vx-sound" type="button" id="vx-sound" aria-pressed="true" aria-label="Transition sounds" data-no-notes></button>
         <span class="vx-user me-2">{{ user.get_username }}</span>
         <button class="btn btn-sm btn-outline-light" type="submit">Log out</button>
       </form>
     {% else %}
       <div class="ms-auto d-flex align-items-center gap-2">
+        <button class="vx-sound vx-theme-btn" type="button" data-theme-toggle aria-pressed="false" aria-label="Dark mode" data-no-notes></button>
         <button class="vx-sound" type="button" id="vx-sound" aria-pressed="true" aria-label="Transition sounds" data-no-notes></button>
         <a class="btn btn-sm btn-outline-light" href="{% url 'login' %}">Log in</a>
         <a class="btn btn-sm vx-btn-accent" href="{% url 'signup' %}">Sign up</a>
@@ -110,6 +115,7 @@
 {# Every page that talks to the server reads the CSRF token from here (static/js/audio.js). #}
 <script>window.VOX_CSRF = "{{ csrf_token }}"; window.VOX_STATIC = "{% get_static_prefix %}";</script>
 <script src="{% static 'js/audio.js' %}"></script>
+<script src="{% static 'js/theme.js' %}"></script>
 <script src="{% static 'js/notes-fx.js' %}"></script>
 <script src="{% static 'js/transitions.js' %}"></script>
 {% block extra_js %}{% endblock %}

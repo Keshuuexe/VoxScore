@@ -1,16 +1,16 @@
 {% extends "base.html" %}
+{% load static %}
 {% comment %}
-  Tutor (AI feature 1). One question box, the latest answer as a short card (answer, one thing
-  to try, notes to play), and the earlier questions as a compact history on the right.
-  The form posts to tutor-ask, which saves a TutorMessage and redirects back here.
+  Tutor: a question box and the latest answer on the left; on the right, what the Tutor knows
+  about this singer (and their goals), today's practice plan, and earlier questions.
+  Answers are structured like a lesson and end in a drill the singer can sing back and have
+  measured (static/js/tutor.js). See claude/voxscore-tutor-blueprint.md for the reasoning.
 {% endcomment %}
 {% block title %}Tutor{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap align-items-end justify-content-between gap-2 mb-3">
-  <div>
-    <h1 class="vx-page-title mb-1">Tutor <span class="vx-pill vx-pill--ai align-middle">AI</span></h1>
-    <p class="vx-sub mb-0">Short, direct answers to music theory questions, about any topic or one of your recordings.</p>
-  </div>
+<div class="mb-3">
+  <h1 class="vx-page-title mb-1">Tutor <span class="vx-pill vx-pill--ai align-middle">AI</span></h1>
+  <p class="vx-sub mb-0">Ask anything about singing or music. I answer, then coach you from how you actually sing.</p>
 </div>
 
 <div class="row g-4">
@@ -28,8 +28,8 @@
         <label for="{{ form.topic.id_for_label }}">{{ form.topic.label }}</label>{{ form.topic }}
         <label for="{{ form.score.id_for_label }}">{{ form.score.label }}</label>{{ form.score }}
       </div>
-      <div class="vx-chips mt-2" aria-label="Starter questions">
-        {% for q in starters %}<button type="button" class="vx-chip" data-q="{{ q }}">{{ q }}</button>{% endfor %}
+      <div class="vx-chips mt-2" aria-label="Suggested questions">
+        {% for q in starters %}<button type="button" class="vx-chip{% if forloop.first and snap.sessions %} vx-chip--focus{% endif %}" data-q="{{ q }}">{{ q }}</button>{% endfor %}
       </div>
     </form>
 
@@ -38,11 +38,23 @@
         {% include "voxscore/_tutor_answer.html" with m=latest %}
       </article>
     {% else %}
-      <div class="vx-card mt-3 text-center vx-sub py-4">Ask anything: intervals, chords, rhythm, sargam, or what you sang in a recording.</div>
+      <div class="vx-card mt-3 vx-tutor-empty">
+        <div class="vx-glyph" aria-hidden="true">&#x1D11E;</div>
+        <div>
+          <strong>How it works</strong>
+          <ol class="mb-0">
+            <li>Ask a question, or tap a suggestion above.</li>
+            <li>I answer, then explain what it means for <em>your</em> voice, using what VoxScore has measured.</li>
+            <li>Every answer ends with a short drill: listen, sing it back, and see how close you were.</li>
+          </ol>
+        </div>
+      </div>
     {% endif %}
   </div>
 
-  <aside class="col-lg-4">
+  <aside class="col-lg-4 d-flex flex-column gap-4">
+    {% include "voxscore/_voice_card.html" %}
+    {% include "voxscore/_practice_plan.html" %}
     <div class="vx-card">
       <div class="d-flex align-items-center justify-content-between mb-2">
         <span class="vx-label">Earlier questions</span>
@@ -63,24 +75,8 @@
     </div>
   </aside>
 </div>
+{{ singer_data|json_script:"singer-data" }}
 {% endblock %}
 {% block extra_js %}
-<script>
-  (function () {
-    const form = document.getElementById("ask-form"), input = document.getElementById("id_question");
-    document.querySelectorAll(".vx-chip").forEach((chip) => chip.onclick = () => {
-      input.value = chip.dataset.q;
-      form.requestSubmit();
-    });
-    form.addEventListener("submit", () => {
-      const btn = document.getElementById("ask-btn");
-      btn.disabled = true; btn.textContent = "Thinking…";
-    });
-    document.querySelectorAll("[data-play]").forEach((btn) => btn.onclick = () => {
-      const notes = JSON.parse(btn.dataset.play).map((m, i) => ({ midi: m, start: i, dur: 1 }));
-      Vox.playNotes(notes, 100);
-    });
-    if (!location.hash) input.focus();
-  })();
-</script>
+<script src="{% static 'js/tutor.js' %}"></script>
 {% endblock %}

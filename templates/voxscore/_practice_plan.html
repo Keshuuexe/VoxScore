@@ -1,0 +1,36 @@
+{% comment %}
+  Today's practice (voxscore/singer.py plan()): a warm-up through nearly-closed lips, a drill
+  for this week's focus, a rest, and song work with a purpose for each run-through. Steps tick
+  themselves off from today's sessions. `show_focus` adds the focus line (the Dashboard; the
+  Tutor already shows it in "What I know about your voice").
+{% endcomment %}
+<section class="vx-card vx-plan" id="today" aria-labelledby="today-h">
+  <div class="vx-plan-head">
+    <h2 class="vx-label mb-0" id="today-h">Today's practice</h2>
+    <span class="vx-plan-meta">{{ plan.minutes }} min · {{ plan.done }} of {{ plan.total }} done</span>
+  </div>
+  {% if show_focus %}
+    <p class="vx-plan-focus"><span>Focus</span> {{ plan.focus.title }} <a href="{% url 'tutor' %}#voice">Why?</a></p>
+  {% endif %}
+  {% if plan.rested %}
+    <div class="vx-plan-rested">You've sung {{ plan.today_min }} minutes today, a good day's work. Give your voice a rest until tomorrow.</div>
+  {% endif %}
+  <ol class="vx-setlist{% if plan.rested %} is-rested{% endif %}">
+    {% for s in plan.steps %}
+      <li class="vx-step is-{{ s.kind }}{% if s.done %} is-done{% endif %}">
+        <span class="vx-step-mark" aria-hidden="true">
+          {% if s.done %}<svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7"/></svg>{% else %}<span class="vx-glyph">{{ s.glyph }}</span>{% endif %}
+        </span>
+        <div class="vx-step-body">
+          <div class="vx-step-title">{{ s.title }} <span class="vx-step-min">{{ s.minutes }} min</span>{% if s.done %}<span class="visually-hidden"> (done)</span>{% endif %}</div>
+          <div class="vx-step-detail">{{ s.detail }}</div>
+        </div>
+        {% if s.url and not s.done %}<a class="btn btn-sm btn-outline-vx vx-step-go" href="{{ s.url }}">{{ s.cta }}</a>{% endif %}
+      </li>
+    {% endfor %}
+  </ol>
+  <div class="vx-plan-cap">
+    <div class="vx-bar"><div style="width: {{ plan.cap_pct }}%"></div></div>
+    <span>{{ plan.today_min }} of about {{ plan.cap }} min sung today. Short, regular practice beats long sessions.</span>
+  </div>
+</section>

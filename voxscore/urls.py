@@ -52,6 +52,8 @@ urlpatterns = [
     path("tutor/", ai_views.tutor_page, name="tutor"),
     path("tutor/ask/", ai_views.tutor_ask, name="tutor-ask"),
     path("tutor/clear/", ai_views.tutor_clear, name="tutor-clear"),
+    path("tutor/goals/", ai_views.tutor_goals, name="tutor-goals"),
+    path("tutor/<int:pk>/check/", ai_views.tutor_check, name="tutor-check"),
 
     # Screen 9: Profile
     path("profile/", views.profile, name="profile"),

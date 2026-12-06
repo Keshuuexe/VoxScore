@@ -22,7 +22,8 @@
       <div class="vx-label mb-2">Live pitch: your line against the target notes</div>
       <canvas class="vx-trace" id="trace" width="800" height="170" aria-label="Live pitch trace"></canvas>
       <div class="d-flex gap-4 mt-2 small">
-        <div><span class="vx-label">Now</span> <span id="now-note" class="vx-mono">–</span></div>
+        <div class="vx-now" id="now-wrap"><span class="vx-label">Now</span> <span id="now-note" class="vx-mono">–</span>
+          <span class="vx-ontune vx-ontune--sm" role="img" aria-label="On pitch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg></span></div>
         <div><span class="vx-label">Target</span> <span id="target-note" class="vx-mono">–</span></div>
         <div><span class="vx-label">On target</span> <span id="txt-pitch" class="vx-mono">–</span></div>
         <div><span class="vx-label">Tone</span> <span id="txt-tone" class="vx-mono">–</span></div>

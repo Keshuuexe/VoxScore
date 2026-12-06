@@ -1,18 +1,79 @@
-{# One tutor answer: m is a TutorMessage. `compact` hides the repeated question (history). #}
-{% if not compact %}
-  <div class="vx-answer-q">{{ m.question }}</div>
-{% endif %}
+{% comment %}
+  One Tutor answer (m is a TutorMessage). New answers are structured like a lesson
+  (voxscore/singer.py, prompts.TUTOR_COACH_SYSTEM): the answer, then "Your voice" (measured
+  facts), "Why it happens", a drill to play and sing back, "Listen for" and "Next time".
+  Older short answers show the answer, "Try it" and the notes. `compact` = the history list.
+{% endcomment %}
+{% if not compact %}<div class="vx-answer-q">{{ m.question }}</div>{% endif %}
 <p class="vx-answer-text{% if compact %} small{% endif %}">{{ m.answer }}</p>
-{% if m.try_it %}<p class="vx-answer-try{% if compact %} small{% endif %}"><strong>Try it:</strong> {{ m.try_it }}</p>{% endif %}
-{% if m.example %}
-  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-    <button class="btn btn-sm btn-outline-vx" type="button" data-play="{{ m.example }}">▶ Play</button>
-    <span class="vx-mono small">{{ m.example_names|join:" · " }}</span>
+
+{% if m.sections and not compact %}
+  <div class="vx-coach">
+    {% if m.sections.voice or m.sections.why %}
+      <div class="vx-coach-row">
+        {% if m.sections.voice %}
+          <section class="vx-coach-block vx-coach-block--voice">
+            <h3 class="vx-coach-label"><span class="vx-glyph" aria-hidden="true">&#x1D11E;</span> Your voice</h3>
+            <p>{{ m.sections.voice }}</p>
+          </section>
+        {% endif %}
+        {% if m.sections.why %}
+          <section class="vx-coach-block">
+            <h3 class="vx-coach-label"><span class="vx-glyph" aria-hidden="true">&#x266E;</span> Why it happens</h3>
+            <p>{{ m.sections.why }}</p>
+          </section>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    {% if m.example %}
+      <section class="vx-coach-drill" data-drill="{{ m.pk }}" data-notes="{{ m.example }}" data-check-url="{% url 'tutor-check' m.pk %}">
+        <h3 class="vx-coach-label"><span class="vx-glyph" aria-hidden="true">&#x266A;</span> Try this</h3>
+        {% if m.try_it %}<p class="mb-2">{{ m.try_it }}</p>{% endif %}
+        <div class="vx-drill-row">
+          <ol class="vx-drill-notes" aria-label="The notes, one per beat">
+            {% for name in m.example_names %}<li class="vx-mono">{{ name }}</li>{% endfor %}
+          </ol>
+          <div class="vx-drill-actions">
+            <button class="btn btn-sm btn-outline-vx" type="button" data-play="{{ m.example }}">&#x25B6; Listen</button>
+            <button class="btn btn-sm btn-vx vx-mic-btn--sm" type="button" data-singback>Sing it back</button>
+          </div>
+        </div>
+        <div class="vx-singback" hidden></div>
+      </section>
+    {% endif %}
+
+    {% if m.sections.check or m.sections.next %}
+      <div class="vx-coach-row">
+        {% if m.sections.check %}
+          <section class="vx-coach-block">
+            <h3 class="vx-coach-label"><span class="vx-glyph" aria-hidden="true">&#x1D110;</span> Listen for</h3>
+            <p>{{ m.sections.check }}</p>
+          </section>
+        {% endif %}
+        {% if m.sections.next %}
+          <section class="vx-coach-block">
+            <h3 class="vx-coach-label"><span class="vx-glyph" aria-hidden="true">&#x1D107;</span> Next time</h3>
+            <p>{{ m.sections.next }}</p>
+          </section>
+        {% endif %}
+      </div>
+    {% endif %}
   </div>
+{% else %}
+  {% if m.try_it %}<p class="vx-answer-try{% if compact %} small{% endif %}"><strong>Try it:</strong> {{ m.try_it }}</p>{% endif %}
+  {% if m.example %}
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+      <button class="btn btn-sm btn-outline-vx" type="button" data-play="{{ m.example }}">&#x25B6; Play</button>
+      <span class="vx-mono small">{{ m.example_names|join:" · " }}</span>
+    </div>
+  {% endif %}
 {% endif %}
+
 <div class="vx-answer-meta">
   {% if m.topic_title %}<span>{{ m.topic_title }}</span>{% endif %}
   {% if m.score %}<a href="{{ m.score.get_absolute_url }}">{{ m.score.title }}</a>{% endif %}
+  {% if m.sections.voice %}<span>Personalised from your singing</span>{% endif %}
   <span>{% if m.source == "groq" %}AI · {{ m.model_name }}{% elif m.source == "local" %}Local model · {{ m.model_name }}{% else %}Built-in tip (no AI model available){% endif %}</span>
   <span>{{ m.created|date:"M j, g:i a" }}</span>
 </div>

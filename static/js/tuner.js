@@ -42,15 +42,31 @@
   }
 
   // ---- Live tuner
+  // The green check shows while you are within ±10 cents of a note. It stays up for a moment
+  // after the last in-tune frame, so normal vibrato or a breath doesn't make it flicker.
+  const ON_PITCH = 10, HOLD_MS = 220;
+  let lastOnPitch = 0, lastVoiced = 0;
+  function showOnPitch(now) {
+    const on = now - lastOnPitch < HOLD_MS, live = now - lastVoiced < HOLD_MS;
+    $("note-wrap").classList.toggle("is-ontune", on);
+    $("note-wrap").classList.toggle("is-live", live);
+    $("needle").classList.toggle("is-ontune", on);
+  }
+  setInterval(() => showOnPitch(performance.now()), 100);
+
   function onFrame(fr) {
     frames.push({ t: fr.t, f: fr.f });
     stats.addFrame(fr);
-    if (!fr.f) return;
+    const now = performance.now();
+    if (!fr.f) { showOnPitch(now); return; }
+    lastVoiced = now;
     const m = Vox.freqToMidi(fr.f), nearest = Math.round(m), cents = Math.round((m - nearest) * 100);
     $("note").textContent = Vox.midiToName(nearest);
     $("cents").textContent = cents === 0 ? "In tune" :
       `${cents > 0 ? "+" : ""}${cents} cents · ${Math.abs(cents) <= 10 ? "in tune" : cents > 0 ? "sharp, go down" : "flat, go up"}`;
     $("needle").style.left = Math.max(2, Math.min(98, 50 + cents)) + "%";
+    if (Math.abs(cents) <= ON_PITCH) lastOnPitch = now;
+    showOnPitch(now);
     Vox.setBar("pitch", stats.pitch(), stats.pitch() + "% on target");
     const tone = stats.toneDetail();
     if (tone) Vox.setBar("tone", Math.round(tone.steadiness), Vox.toneLabel(tone));

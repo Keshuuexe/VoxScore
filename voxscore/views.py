@@ -145,8 +145,11 @@ def dashboard(request):
     recent_scores = Score.objects.filter(user=request.user).annotate(n_parts=Count("parts"))[:3]
     recent_sessions = (PracticeSession.objects.filter(user=request.user)
                        .select_related("warmup")[:3])
+    from . import singer
+    snap = singer.snapshot(request.user, get_profile(request.user))
     return render(request, "voxscore/dashboard.html", {
         "active": "dashboard",
+        "plan": singer.plan(snap),
         "recent_scores": recent_scores,
         "recent_sessions": recent_sessions,
         "streak": practice_streak(request.user),

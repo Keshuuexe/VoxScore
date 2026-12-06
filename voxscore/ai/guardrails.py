@@ -139,12 +139,24 @@ def validate_tutor(obj):
     words = answer.split()
     if len(words) > MAX_TUTOR_WORDS:
         answer = " ".join(words[:MAX_TUTOR_WORDS]).rstrip(",;:") + "..."
-    tip = _BOLD_RE.sub("", _short(obj.get("try"), MAX_TIP_CHARS))
-    example = obj.get("example")
+    # The structured answer keeps the drill in "drill": {"say", "notes"}; older replies use
+    # "try" and "example". Either way it comes out as try + example.
+    drill = obj.get("drill") if isinstance(obj.get("drill"), dict) else {}
+    tip = _BOLD_RE.sub("", _short(drill.get("say") or obj.get("try"), MAX_TIP_CHARS))
+    example = drill.get("notes") if drill.get("notes") else obj.get("example")
     if not (isinstance(example, list) and 0 < len(example) <= 8
             and all(isinstance(m, int) and not isinstance(m, bool) and 36 <= m <= 96 for m in example)):
         example = []
-    return {"answer": answer, "try": tip, "example": example}
+    out = {"answer": answer, "try": tip, "example": example}
+    sections = {}
+    for key, src, words in (("voice", "your_voice", 45), ("why", "why", 40), ("check", "check", 28), ("next", "next", 28)):
+        text = _BOLD_RE.sub("", _short(obj.get(src), 400))
+        if text:
+            w = text.split()
+            sections[key] = " ".join(w[:words]).rstrip(",;:") + ("..." if len(w) > words else "")
+    if sections:
+        out["sections"] = sections
+    return out
 
 
 def validate_song_list(obj, key):

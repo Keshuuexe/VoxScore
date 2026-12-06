@@ -1,7 +1,7 @@
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 
-from . import lessons
+from . import lessons, singer
 from .ai import guardrails
 
 
@@ -49,6 +49,27 @@ class TutorForm(forms.Form):
     def __init__(self, *args, scores=(), **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["score"].choices = [("", "None")] + [(s.pk, s.title) for s in scores]
+
+
+class GoalsForm(forms.Form):
+    """What the singer is working towards (Tutor page, "What I know about your voice")."""
+    aim = forms.ChoiceField(label="Main goal", required=False, choices=singer.AIMS,
+                            widget=forms.Select(attrs={"class": "form-select form-select-sm"}))
+    towards = forms.CharField(label="Working towards", required=False, max_length=80, strip=True,
+                              widget=forms.TextInput(attrs={"class": "form-control form-control-sm",
+                                                            "placeholder": "e.g. Alto part in our spring concert"}))
+    date = forms.DateField(label="Date (optional)", required=False,
+                           widget=forms.DateInput(attrs={"class": "form-control form-control-sm", "type": "date"}))
+    style = forms.ChoiceField(label="Style", required=False, choices=singer.STYLES,
+                              widget=forms.Select(attrs={"class": "form-select form-select-sm"}))
+
+    def as_goals(self):
+        d = self.cleaned_data
+        out = {"aim": d.get("aim") or "", "towards": guardrails.clean_text(d.get("towards") or "", 80),
+               "style": d.get("style") or ""}
+        if d.get("date"):
+            out["date"] = d["date"].isoformat()
+        return {k: v for k, v in out.items() if v}
 
 
 class SettingsForm(forms.Form):

@@ -71,7 +71,7 @@
   </div>
 
   <div class="col-lg-6 d-flex flex-column gap-4">
-    <div class="vx-card vx-pitchcard">
+    <div class="vx-card vx-pitchcard" id="pitch">
       <div class="d-flex align-items-center gap-2 mb-1">
         <h2 class="h5 mb-0">Your pitch profile</h2>
         <div class="ms-auto">{% include "voxscore/_pitchcal.html" %}</div>
@@ -154,4 +154,15 @@
 <script>window.VOX_URLS = { range: "{% url 'range-save' %}" };</script>
 <script src="{% static 'js/pitchcal.js' %}"></script>
 <script src="{% static 'js/profile.js' %}"></script>
+<script>
+  // Links from the Tutor: #range-test opens the range test, #pitch opens Calibrate your pitch.
+  window.addEventListener("load", () => {
+    if (location.hash === "#range-test" && window.bootstrap) {
+      bootstrap.Collapse.getOrCreateInstance(document.getElementById("range-test")).show();
+    } else if (location.hash === "#pitch") {
+      const open = document.querySelector("#pitch [data-pc-open]");
+      if (open) open.click();
+    }
+  });
+</script>
 {% endblock %}

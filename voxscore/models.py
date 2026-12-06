@@ -48,6 +48,9 @@ class Profile(models.Model):
     # "Calibrate your pitch" and refined after every warmup and Studio take. Transcription
     # takes it into account; practice scores deliberately do not.
     pitch_profile = models.JSONField(default=dict, blank=True)
+    # What the singer is working towards, set on the Tutor page (voxscore/singer.py):
+    # {"aim": "tuning"|..., "towards": "Alto part in our concert", "date": "2027-01-20", "style": "acappella"}
+    goals = models.JSONField(default=dict, blank=True)
 
     def __str__(self):
         return f"Profile of {self.user}"
@@ -132,6 +135,7 @@ class PracticeSession(models.Model):
         TUNER = "tuner", "Tuner"
         WARMUP = "warmup", "Warmup"
         STUDIO = "studio", "Studio"
+        TUTOR = "tutor", "Tutor check"
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
                              related_name="practice_sessions")
@@ -270,6 +274,11 @@ class TutorMessage(models.Model):
     answer = models.TextField()
     try_it = models.CharField(max_length=200, blank=True)
     example = models.JSONField(default=list, blank=True)   # MIDI numbers, played one per beat
+    # The structured answer (singer.py / prompts.TUTOR_COACH_SYSTEM): {"voice", "why", "check", "next"};
+    # `try_it` is the drill and `example` its notes. Empty for older, short answers.
+    sections = models.JSONField(default=dict, blank=True)
+    # Sing-it-back rounds: [{"round": id, "attempts": [{"notes": [{"target", "cents"}], "self"}], "at"}]
+    checks = models.JSONField(default=list, blank=True)
     source = models.CharField(max_length=14)                # groq, local or rules
     model_name = models.CharField(max_length=80, blank=True)
     created = models.DateTimeField(auto_now_add=True)

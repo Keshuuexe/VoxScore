@@ -367,10 +367,12 @@
     constructor(bpm = 90, beatsPerBar = 4, onBeat = null) {
       this.bpm = bpm; this.beatsPerBar = beatsPerBar; this.onBeat = onBeat; this.running = false;
     }
-    start() {
+    // firstBeat: the beat number of the first click, so a click track can start part-way
+    // through a bar and still accent beat 1 (the Studio resumes a take mid-bar this way).
+    start(firstBeat = 0) {
       const ac = audioContext();
       this.running = true;
-      this.beat = 0;
+      this.beat = firstBeat;
       this.next = ac.currentTime + 0.1;
       this.startTime = this.next;        // audio-clock time of the first click
       this.timer = setInterval(() => {
